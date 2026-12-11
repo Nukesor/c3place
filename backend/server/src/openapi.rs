@@ -35,7 +35,7 @@ use crate::{
     ),
     info(
         title = "c3place API",
-        description = "A REST API for managing your personal meme collection",
+        description = "A collaborative canvas for the Chaos Communication Congress",
         version = "1.0.0"
     )
 )]

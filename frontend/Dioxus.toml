@@ -1,0 +1,29 @@
+[application]
+asset_dir = "assets"
+name = "c3place"
+
+[web]
+pre_compress = false
+
+[web.app]
+title = "C3 Place"
+
+[web.watcher]
+index_on_404 = true
+reload_html = true
+watch_path = ["assets", "src", "static"]
+
+[web.resource]
+style = []
+
+[web.resource.dev]
+style = []
+
+[[web.proxy]]
+backend = "http://localhost:3000/api/"
+[[web.proxy]]
+backend = "http://localhost:3000/swagger-ui/"
+[[web.proxy]]
+backend = "http://localhost:3000/api-doc/"
+[[web.proxy]]
+backend = "http://localhost:3000/static/"

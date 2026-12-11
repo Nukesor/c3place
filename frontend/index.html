@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>{app_title}</title>
+  <meta content="text/html;charset=utf-8" http-equiv="Content-Type" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#ffffff" />
+  {style_include}
+  <style>
+    .wasm-loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wasm-spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #cccccc;
+      border-top-color: #333333;
+      border-radius: 50%;
+      animation: wasm-spin 0.8s linear infinite;
+    }
+    @keyframes wasm-spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="main">
+    <div class="wasm-loader">
+      <div class="wasm-spinner"></div>
+    </div>
+  </div>
+</body>
+</html>

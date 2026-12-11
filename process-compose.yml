@@ -1,0 +1,21 @@
+version: "0.5"
+
+processes:
+  frontend:
+    command: just
+    working_dir: ./frontend
+  test-db:
+    command: just start-test-database
+    working_dir: ./backend
+  backend-reset:
+    command: just reset-db
+    working_dir: ./backend
+    depends_on:
+      test-db:
+        condition: process_completed_successfully
+  backend:
+    command: just
+    working_dir: ./backend
+    depends_on:
+      backend-reset:
+        condition: process_completed_successfully

@@ -1,0 +1,42 @@
+set dotenv-load := true
+
+backend_dir := justfile_directory() / ".." / "backend"
+
+####### ------ Development ------ #######
+
+# Run the frontend dev server with hot-reload
+run:
+    dx serve --features dev --addr 0.0.0.0 --port 8080
+
+# Build frontend for production
+build:
+    rm -rf "$(just target-dir)/dx/c3place-frontend"
+    dx build --web --ssg --release
+
+# Print the cargo target directory
+target-dir:
+    @cargo metadata --format-version 1 --no-deps | jq -r .target_directory
+
+####### ------ Code Quality ------ #######
+
+# Format all code
+[group('lint')]
+format:
+    # Format Rust code using nightly options
+    cargo +nightly --quiet fmt
+    # Format RSX macros
+    dx fmt
+    # Format toml
+    RUST_LOG=warning taplo format
+    # Format css
+    biome format --write assets/
+
+# Check code formatting and linting
+[group('lint')]
+check:
+    cargo +nightly --quiet fmt -- --check
+    cargo clippy --quiet -- -D warnings
+    dx check --cargo-args="--quiet"
+    dx fmt --check
+    RUST_LOG=warning taplo format --check
+    biome check assets/

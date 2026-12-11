@@ -1,0 +1,25 @@
+[package]
+name = "c3place-frontend"
+version = "0.1.0"
+edition = "2024"
+
+[lints.clippy]
+too-many-arguments = "allow"
+
+[lints.rust]
+dead-code = "allow"
+
+[features]
+dev = []
+
+[dependencies]
+api-client = { path = "../backend/api-client" }
+dioxus = { version = "0.7", features = ["router", "web"] }
+gloo-storage = "0.4"
+uuid = { version = "1.29", features = ["js", "serde", "v4"] }
+web-sys = { version = "0.3", features = [
+    "Document",
+    "Element",
+    "Location",
+    "Window",
+] }
