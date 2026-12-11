@@ -1,0 +1,167 @@
+set dotenv-load
+
+####### ------ Development ------ #######0
+
+# Run the backend server
+run *args:
+    cargo run {{ args }} --bin c3place -- serve
+
+run-release *args: build-release
+    cargo run --release --features release --bin c3place -- serve {{ args }}
+
+reset-db: regenerate-schema seed
+
+seed:
+    cargo --quiet run --bin seed
+
+# Check code formatting and linting across workspace
+[group('lint')]
+check:
+    just ensure-command cargo-deny cargo-sort-derives taplo
+
+    just --unstable --fmt --check
+    cargo +nightly --quiet fmt --all -- --check
+    # Check toml files
+    RUST_LOG=warning taplo format --check
+    # Checks for consistent sorting of rust derives
+    cargo sort-derives --check
+    # Check code quality
+    cargo --quiet clippy --all-targets --all-features -- -D warnings
+    # Check for unused dependencies
+    cargo machete
+
+# Format code across workspace
+[group('lint')]
+format:
+    just ensure-command cargo-sort-derives taplo
+    # Format using nightly options, see rustfmt.toml
+    cargo +nightly --quiet fmt --all
+    # Format toml files
+    RUST_LOG=warning taplo format
+    # Format derive statements
+    cargo sort-derives
+
+####### ------ Build ------ #######
+
+# Build entire workspace
+[group('build')]
+build:
+    cargo build
+
+# Install dev-scripts binaries system-wide
+[group('build')]
+install-dev-scripts:
+    cargo install --path ./dev-scripts
+
+# Build the server binary in release mode
+[group('build')]
+build-release:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    frontend_just="just --working-directory ../frontend --justfile ../frontend/justfile"
+
+    # Build frontend
+    $frontend_just build
+
+    # Copy frontend files. dx writes its bundle into the frontend's cargo
+    # target directory, which moves along with CARGO_TARGET_DIR.
+    frontend_target_dir="$($frontend_just target-dir)"
+    rm -rf ./server/static/frontend
+    mkdir -p ./server/static/frontend
+    cp -r \
+        "$frontend_target_dir"/dx/c3place-frontend/release/web/public/* \
+        ./server/static/frontend/
+
+    # Build server
+    cargo build \
+        --release \
+        --features release \
+        --bin c3place
+
+####### ------ Testing ------ #######
+
+# Run integration tests. This requires PostgreSQL to already be running.
+[group('test')]
+test *args:
+    just setup-test-template
+    cargo test --quiet --features integration-test {{ args }}
+    just cleanup-test-databases
+
+# Run tests until a failure appears
+[group('test')]
+test-until-fail *args:
+    #!/usr/bin/env bash
+    set -euxo pipefail
+
+    just setup-test-template
+
+    count=0
+    while [[ $? -eq 0 ]]; do
+        ((++count))
+        echo "Test run $count"
+        cargo test --quiet --features integration-test {{ args }}
+    done
+
+####### ------ Docs ------ #######
+
+# Generate documentation with warnings as errors
+[group('docs')]
+docs:
+    RUSTDOCFLAGS='-D warnings' cargo doc
+
+####### ------ Database handling ------ #######
+
+# Drop and recreate the dev database, then run all migrations.
+[group('db')]
+regenerate-schema:
+    psql $MAINTENANCE_URL -c "DROP DATABASE c3place" || echo "Database does not yet exist. No need to drop"
+    psql $MAINTENANCE_URL -c "CREATE DATABASE c3place"
+    cargo --quiet run --bin c3place -- migrate
+
+# Start test database container
+[group('db')]
+start-test-database:
+    echo "Starting test database"
+    cargo --quiet run --bin test-db start
+
+# Stop test database container
+[group('db')]
+stop-test-database:
+    echo "Stopping test database"
+    cargo --quiet run --bin test-db stop
+
+# Setup template database
+[group('db')]
+setup-test-template:
+    echo "Setting up test database template"
+    cargo --quiet run --bin test-db setup-template
+    cargo --quiet run --bin c3place_db -- refresh --database-url $TEST_DATABASE_URL
+
+# Reset template database
+[group('db')]
+reset-test-template:
+    echo "Resetting test database template"
+    cargo --quiet run --bin test-db reset-template
+
+# Clean up any leftover test databases
+[group('db')]
+cleanup-test-databases:
+    echo "Cleaning up test databases"
+    cargo --quiet run --bin test-db cleanup
+
+####### ------ Private Helpers ------ #######
+
+# Ensures that one or more required commands are installed
+[private]
+ensure-command +command:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    read -r -a commands <<< "{{ command }}"
+
+    for cmd in "${commands[@]}"; do
+        if ! command -v "$cmd" > /dev/null 2>&1 ; then
+            printf "Couldn't find required executable '%s'\n" "$cmd" >&2
+            exit 1
+        fi
+    done

@@ -1,0 +1,26 @@
+[package]
+name = "api-types"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+openapi = ["dep:utoipa"]
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+uuid.workspace = true
+
+# Optional: only needed by backend server
+utoipa = { version = "6.0", features = [
+    "axum_extras",
+    "chrono",
+    "uuid",
+], optional = true }
+
+[lints]
+workspace = true

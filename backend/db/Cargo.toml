@@ -1,0 +1,36 @@
+[package]
+name = "c3place_db"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+default-run = "c3place_db"
+
+[[bin]]
+name = "c3place_db"
+path = "src/main.rs"
+
+[[bin]]
+name = "test-db"
+path = "src/bin/test-db.rs"
+
+[lints.rust]
+unused = "allow"
+
+[dependencies]
+# We enable the openapi feature to prevent duplicate re-compilation of the `api-types` crate
+# when first building the `test-db` binary and then the `server` test suite.
+# This could be done cleaner (e.g. via a feature pass-through), if there're additional crates
+# in the same workspace that would use the `db` crate.
+api-types = { workspace = true, features = ["openapi"] }
+chrono.workspace = true
+clap.workspace = true
+color-eyre.workspace = true
+sea-orm.workspace = true
+sea-orm-migration.workspace = true
+shared.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+whoami = "2.1.3"

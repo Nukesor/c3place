@@ -1,0 +1,14 @@
+set dotenv-load := true
+
+# Default PostgreSQL image for development
+POSTGRES_IMAGE := "postgres:18"
+
+####### ------ Development ------ #######
+
+# Run the backend server
+serve *args:
+    cargo run -- serve {{ args }}
+
+# Generate OpenAPI schema
+openapi *args:
+    cargo run --bin c3place -- openapi {{ args }} > static/files/openapi.json

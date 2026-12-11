@@ -1,0 +1,4 @@
+/target
+/static/frontend
+.env
+.env.testing

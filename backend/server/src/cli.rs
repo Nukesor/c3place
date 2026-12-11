@@ -1,0 +1,64 @@
+use std::path::PathBuf;
+
+use clap::{ArgAction, Parser, Subcommand, ValueEnum};
+
+#[derive(Parser)]
+#[command(name = "c3place")]
+#[command(about = "A stock tracking application backend")]
+#[command(version = "1.0.0")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+
+    /// Path to configuration file
+    ///
+    /// Defaults to $XDG_CONFIG_HOME/.config/c3place.yaml
+    #[arg(short, long, global = true)]
+    pub config: Option<PathBuf>,
+
+    /// Verbose mode
+    #[arg(short, long, action = ArgAction::Count)]
+    pub verbose: u8,
+}
+
+#[derive(Clone, Debug, ValueEnum)]
+pub enum OutputFormat {
+    /// JSON format
+    Json,
+    /// YAML format
+    Yaml,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// Start the web server
+    Serve {
+        /// Address to bind the server to
+        #[arg(long)]
+        host: Option<String>,
+
+        /// Port to bind the server to
+        #[arg(long)]
+        port: Option<u16>,
+    },
+    /// Generate OpenAPI schema and print to stdout
+    Openapi {
+        /// Output format for the schema
+        #[arg(long, default_value = "json")]
+        format: OutputFormat,
+
+        /// Write output to file instead of stdout
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Create a new user via CLI
+    CreateUser {
+        username: String,
+        password: String,
+
+        #[arg(short, long)]
+        admin: bool,
+    },
+    /// Run the database migration
+    Migrate {},
+}
