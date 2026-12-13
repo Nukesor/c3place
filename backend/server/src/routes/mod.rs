@@ -39,15 +39,15 @@ pub fn create_router(app_state: AppState) -> Router {
     router = router.layer(cors_layer);
 
     router
-        .route("/api/v1/users", post(user_create))
-        .route("/api/v1/users", get(user_list))
+        .route("/api/users", post(user_create))
+        .route("/api/users", get(user_list))
         .route(
-            "/api/v1/users/me",
+            "/api/users/me",
             get(user_current).patch(user_update_profile),
         )
-        .route("/api/v1/users/me/password", post(user_change_password))
-        .route("/api/v1/users/{id}", get(user_get))
-        .route("/api/v1/login", post(login))
+        .route("/api/users/me/password", post(user_change_password))
+        .route("/api/users/{id}", get(user_get))
+        .route("/api/login", post(login))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)

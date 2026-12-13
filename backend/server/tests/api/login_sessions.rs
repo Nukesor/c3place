@@ -57,7 +57,7 @@ mod login_sessions_create {
         let mut login_request = make_login_request(&create_user_request);
         login_request.password = "wrong_password".to_string();
 
-        let response = ctx.server.post("/api/v1/login").json(&login_request).await;
+        let response = ctx.server.post("/api/login").json(&login_request).await;
 
         expect_code!(response, 401);
 
@@ -74,7 +74,7 @@ mod login_sessions_create {
             password: "password123".to_string(),
         };
 
-        let response = ctx.server.post("/api/v1/login").json(&login_request).await;
+        let response = ctx.server.post("/api/login").json(&login_request).await;
 
         expect_code!(response, 404);
 
@@ -116,7 +116,7 @@ mod user_authentication {
     async fn test_request_without_auth_header(#[future] test_context: TestContext) -> Result<()> {
         let ctx = test_context.await;
 
-        failure!(ctx.server.get("/api/v1/users/me").await);
+        failure!(ctx.server.get("/api/users/me").await);
         ctx.cleanup().await
     }
 

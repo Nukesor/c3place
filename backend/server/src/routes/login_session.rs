@@ -19,7 +19,7 @@ use crate::{
 /// Both the cookie and the header contain the same session token.
 #[utoipa::path(
     post,
-    path = "/api/v1/login",
+    path = "/api/login",
     tag = "login",
     request_body = CreateLoginSession,
     responses(

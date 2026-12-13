@@ -11,7 +11,7 @@ use crate::common::context::TestContext;
 impl TestContext {
     /// Login with credentials
     pub async fn login(&self, request: &CreateLoginSession) -> TestResponse {
-        self.server.post("/api/v1/login").json(request).await
+        self.server.post("/api/login").json(request).await
     }
 
     /// Create a user, login and return both the user and the auth token.

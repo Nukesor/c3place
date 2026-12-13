@@ -15,7 +15,7 @@ use crate::{
 /// Create a new user
 #[utoipa::path(
     post,
-    path = "/api/v1/users",
+    path = "/api/users",
     tag = "users",
     request_body = CreateUser,
     responses(
@@ -54,7 +54,7 @@ pub async fn user_create(
 /// Get a list of all users.
 #[utoipa::path(
     get,
-    path = "/api/v1/users",
+    path = "/api/users",
     tag = "users",
     responses(
         (status = 200, description = "List of users retrieved successfully", body = [User]),
@@ -83,7 +83,7 @@ pub async fn user_list(
 /// Get a given user by ID.
 #[utoipa::path(
     get,
-    path = "/api/v1/users/{id}",
+    path = "/api/users/{id}",
     tag = "users",
     params(
         ("id" = Uuid, Path, description = "User ID to retrieve")
@@ -112,7 +112,7 @@ pub async fn user_get(
 /// Get the currently logged in user.
 #[utoipa::path(
     get,
-    path = "/api/v1/users/me",
+    path = "/api/users/me",
     tag = "users",
     responses(
         (status = 200, description = "Current user retrieved successfully", body = User),
@@ -127,7 +127,7 @@ pub async fn user_current(user: models::user::Model) -> Result<Json<User>, ApiEr
 /// Update the current user's profile.
 #[utoipa::path(
     patch,
-    path = "/api/v1/users/me",
+    path = "/api/users/me",
     tag = "users",
     request_body = UpdateUserProfile,
     responses(
@@ -179,7 +179,7 @@ pub async fn user_update_profile(
 /// Change the current user's password.
 #[utoipa::path(
     post,
-    path = "/api/v1/users/me/password",
+    path = "/api/users/me/password",
     tag = "users",
     request_body = ChangePassword,
     responses(

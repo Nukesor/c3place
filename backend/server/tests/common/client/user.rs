@@ -11,7 +11,7 @@ impl TestContext {
         request: &c3place::api::CreateUser,
     ) -> TestResponse {
         self.server
-            .post("/api/v1/users")
+            .post("/api/users")
             .add_header("Authorization", auth_token)
             .json(request)
             .await
@@ -20,7 +20,7 @@ impl TestContext {
     /// List all users
     pub async fn list_users(&self, auth_token: &str) -> TestResponse {
         self.server
-            .get("/api/v1/users")
+            .get("/api/users")
             .add_header("Authorization", auth_token)
             .await
     }
@@ -28,7 +28,7 @@ impl TestContext {
     /// Get a specific user by ID
     pub async fn get_user(&self, auth_token: &str, id: Uuid) -> TestResponse {
         self.server
-            .get(&format!("/api/v1/users/{id}"))
+            .get(&format!("/api/users/{id}"))
             .add_header("Authorization", auth_token)
             .await
     }
@@ -36,7 +36,7 @@ impl TestContext {
     /// Get the currently logged in user
     pub async fn get_me(&self, auth_token: &str) -> TestResponse {
         self.server
-            .get("/api/v1/users/me")
+            .get("/api/users/me")
             .add_header("Authorization", auth_token)
             .await
     }
