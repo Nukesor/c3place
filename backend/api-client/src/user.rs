@@ -1,4 +1,5 @@
 use api_types::{ChangePassword, CreateUser, UpdateUserProfile, User};
+use uuid::Uuid;
 
 use super::{ApiClient, ApiResult};
 
@@ -12,17 +13,21 @@ impl ApiClient {
         self.execute(self.get("/api/users")).await
     }
 
-    /// Create a new user (admin only).
+    /// Create a new user
+    ///
+    /// The uuid must be HEX encoded, the signature must be base64 encoded.
     pub async fn create_user(
         &self,
         username: &str,
         password: &str,
-        public_key: &str,
+        uuid: Uuid,
+        signature: &str,
     ) -> ApiResult<User> {
         self.execute(self.post("/api/users").json(&CreateUser {
             username: username.to_string(),
             password: password.to_string(),
-            public_key: public_key.to_string(),
+            uuid,
+            signature: signature.to_string(),
         }))
         .await
     }

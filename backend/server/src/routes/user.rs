@@ -3,7 +3,11 @@
 //! These routes take care of creating, getting and manipulating the user entity.
 
 use c3place_db::{DbClient, models};
-use sea_orm::{ActiveValue::Set, IntoActiveModel};
+use sea_orm::{
+    ActiveValue::{self, Set},
+    IntoActiveModel,
+};
+use shared::identity::{VerifyingKey, signature_from_base64, verify_identity};
 
 use crate::{
     api::{ChangePassword, CreateUser, UpdateUserProfile, User},
@@ -20,31 +24,43 @@ use crate::{
     request_body = CreateUser,
     responses(
         (status = 201, description = "User created successfully", body = User),
-        (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden", body = ErrorResponse),
+        (status = 400, description = "Malformed identity signature", body = ErrorResponse),
+        (status = 403, description = "Invalid identity signature", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn user_create(
-    user: models::user::Model,
     db: DbClient,
+    verifier: VerifyingKey,
     Json(payload): Json<CreateUser>,
 ) -> Result<(StatusCode, Json<User>), ApiError> {
-    if !user.is_admin {
+    let Ok(signature) = signature_from_base64(&payload.signature) else {
+        return Err(ApiError::BadRequest {
+            message: "Invalid signature base64 encoding.".into(),
+        });
+    };
+
+    if !verify_identity(verifier, payload.uuid, &signature) {
         return Err(ApiError::Forbidden {
-            message: "Only admins may create new users.".into(),
+            message: "Invalid signature.".into(),
         });
     }
 
     let password_hash = hash_password(&payload.password)?;
 
     let user = models::user::ActiveModel {
-        username: sea_orm::ActiveValue::Set(payload.username),
-        password_hash: sea_orm::ActiveValue::Set(password_hash),
+        username: ActiveValue::Set(payload.username),
+        password_hash: ActiveValue::Set(password_hash),
         ..Default::default()
     };
-
     let inserted_user = db.create_user(user).await?;
+
+    let identity = models::identity::ActiveModel {
+        id: ActiveValue::Set(payload.uuid),
+        user_id: ActiveValue::Set(inserted_user.id),
+    };
+    let _inserted_identity = db.create_identity(identity).await?;
+
     db.commit().await?;
 
     info!("Created new user: {:?}", inserted_user.username);

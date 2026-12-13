@@ -5,9 +5,8 @@ use crate::common::prelude::*;
 
 /// Helper function to create a user and return both the user and the create request.
 pub async fn create_test_user(ctx: &TestContext) -> Result<(User, CreateUser)> {
-    let (_admin, admin_token) = ctx.create_authenticated_admin().await;
-    let request = make_create_user_request();
-    let user = success!(ctx.create_user(&admin_token, &request).await).json::<User>();
+    let request = make_create_user_request(ctx);
+    let user = success!(ctx.create_user(&request).await).json::<User>();
     Ok((user, request))
 }
 

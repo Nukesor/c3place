@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Payload used to create a new user.
+/// Payload used to register a new user.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CreateUser {
@@ -9,8 +9,10 @@ pub struct CreateUser {
     pub username: String,
     /// The user's password.
     pub password: String,
-    /// The initial public key this account is linked to.
-    pub public_key: String,
+    /// The initial UUID identity that's used to create this account.
+    pub uuid: Uuid,
+    /// The base64 encoded signature over the UUID.
+    pub signature: String,
 }
 
 /// Payload used when a user is queried.

@@ -6,7 +6,7 @@ use c3place_db::connect_and_migrate;
 use color_eyre::{Result, eyre::Context};
 use rstest::*;
 use sea_orm::DatabaseConnection;
-use shared::{config::ServerConfig, install_test_tracing};
+use shared::{config::ServerConfig, identity::SigningKey, install_test_tracing};
 use uuid::Uuid;
 
 use crate::common::database::{clone_db_from_template, teardown_test_db};
@@ -16,6 +16,7 @@ pub struct TestContext {
     pub server: TestServer,
     pub db_name: String,
     pub db: DatabaseConnection,
+    pub signer: SigningKey,
 }
 
 impl TestContext {
@@ -57,13 +58,16 @@ pub async fn test_context() -> TestContext {
         .await
         .expect("Failed to execute connect_and_migrate");
 
+    // Handle signing/verification
+    let signer = SigningKey::from_bytes(&rand::random());
+
     // Create app state with test database client
     let server_config = ServerConfig {
         base_url: "http://example.test".into(),
         host: None,
         port: None,
     };
-    let app_state = AppState::new(db.clone(), server_config);
+    let app_state = AppState::new(db.clone(), server_config, signer.verifying_key());
 
     // Create the Axum router with test state
     let app = routes::create_router(app_state);
@@ -75,6 +79,7 @@ pub async fn test_context() -> TestContext {
         server,
         db,
         db_name: test_db_name,
+        signer,
     }
 }
 

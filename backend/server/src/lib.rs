@@ -1,6 +1,6 @@
 use c3place_db::connect_and_migrate;
 use color_eyre::Result;
-use shared::{config::Config, eyre_prelude::*, log_prelude::*};
+use shared::{config::Config, eyre_prelude::*, identity::read_verifying_key, log_prelude::*};
 
 use crate::state::AppState;
 
@@ -34,7 +34,9 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
         .await
         .wrap_err("Failed to connect to database")?;
 
-    let app_state = AppState::new(db, config.server.clone());
+    let verifying_key = read_verifying_key(&config.verifying_key)
+        .wrap_err("Failed to read public signature verification key")?;
+    let app_state = AppState::new(db, config.server.clone(), verifying_key);
 
     let router = routes::create_router(app_state);
 

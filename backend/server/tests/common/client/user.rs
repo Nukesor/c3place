@@ -5,16 +5,8 @@ use crate::common::context::TestContext;
 
 impl TestContext {
     /// Create a new user
-    pub async fn create_user(
-        &self,
-        auth_token: &str,
-        request: &c3place::api::CreateUser,
-    ) -> TestResponse {
-        self.server
-            .post("/api/users")
-            .add_header("Authorization", auth_token)
-            .json(request)
-            .await
+    pub async fn create_user(&self, request: &c3place::api::CreateUser) -> TestResponse {
+        self.server.post("/api/users").json(request).await
     }
 
     /// List all users

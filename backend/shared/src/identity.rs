@@ -5,14 +5,10 @@
 
 use std::{fs::read_to_string, path::Path, time::SystemTime};
 
-use ed25519_dalek::{
-    Signature,
-    Signer,
-    SigningKey,
-    Verifier,
-    VerifyingKey,
-    pkcs8::{DecodePrivateKey, DecodePublicKey},
-};
+use base64::prelude::*;
+use ed25519_dalek::pkcs8::{DecodePrivateKey, DecodePublicKey};
+// Re-export crypto types for convenience.
+pub use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use uuid::Uuid;
 
 use crate::eyre_prelude::*;
@@ -48,11 +44,25 @@ pub fn read_signing_key(path: &Path) -> Result<SigningKey> {
 /// [`VerifyingKey`].
 ///
 /// Returns `false` if the identity is not valid or the cryptography is not sound.
-pub fn verify_identity(verifyer: VerifyingKey, message: &[u8], signature: &Signature) -> bool {
-    verifyer.verify(message, signature).is_ok()
+pub fn verify_identity(verifyer: VerifyingKey, uuid: Uuid, signature: &Signature) -> bool {
+    verifyer.verify(uuid.as_bytes(), signature).is_ok()
 }
 
 /// Create a signature for a given bytestream.
 pub fn create_signature(signer: &SigningKey, message: &[u8]) -> Signature {
     signer.sign(message)
+}
+
+/// Encode a signature as a base64 string.
+pub fn signature_to_base64(signature: &Signature) -> String {
+    BASE64_STANDARD.encode(signature.to_bytes())
+}
+
+/// Decode a signature from a base64 string.
+pub fn signature_from_base64(encoded: &str) -> Result<Signature> {
+    let bytes = BASE64_STANDARD
+        .decode(encoded)
+        .wrap_err("Failed to decode base64 signature")?;
+
+    Signature::from_slice(&bytes).wrap_err("Invalid signature length")
 }

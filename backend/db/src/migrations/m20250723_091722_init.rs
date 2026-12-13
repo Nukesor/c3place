@@ -77,6 +77,17 @@ impl MigrationTrait for Migration {
         )
         .await?;
 
+        // Create identities table
+        db.execute_unprepared(
+            r#"
+            CREATE TABLE identities (
+              id UUID PRIMARY KEY DEFAULT uuid_generate_v4() NOT NULL,
+              user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .await?;
+
         // Setup updated_at trigger
         db.execute_unprepared("SELECT manage_updated_at('login_sessions');")
             .await?;
@@ -87,6 +98,8 @@ impl MigrationTrait for Migration {
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
 
+        db.execute_unprepared("DROP TABLE IF EXISTS identities CASCADE;")
+            .await?;
         db.execute_unprepared("DROP TABLE IF EXISTS login_sessions CASCADE;")
             .await?;
         db.execute_unprepared("DROP TABLE IF EXISTS users CASCADE;")

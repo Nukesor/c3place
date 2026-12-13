@@ -12,26 +12,11 @@ mod users_create {
     async fn test_create_user(#[future] test_context: TestContext) -> Result<()> {
         let ctx = test_context.await;
 
-        let (_admin, admin_token) = ctx.create_authenticated_admin().await;
-
-        let request = make_create_user_request();
-        let user = success!(ctx.create_user(&admin_token, &request).await).json::<User>();
+        let request = make_create_user_request(&ctx);
+        let user = success!(ctx.create_user(&request).await).json::<User>();
 
         assert_eq!(user.username, request.username);
         assert!(!user.id.is_nil());
-
-        ctx.cleanup().await
-    }
-
-    #[rstest]
-    #[tokio::test]
-    async fn test_create_user_requires_admin(#[future] test_context: TestContext) -> Result<()> {
-        let ctx = test_context.await;
-
-        let (_user, login_token) = ctx.create_authenticated_user().await;
-
-        let request = make_create_user_request();
-        failure!(ctx.create_user(&login_token, &request).await);
 
         ctx.cleanup().await
     }

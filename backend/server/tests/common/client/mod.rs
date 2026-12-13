@@ -2,15 +2,21 @@ pub mod auth;
 pub mod user;
 
 use c3place::api::CreateUser;
+use shared::identity::{create_identity, signature_to_base64};
 use uuid::Uuid;
 
-/// Factory functions for creating test data
-pub fn make_create_user_request() -> CreateUser {
+use crate::common::context::TestContext;
+
+/// Factory functions for creating random users with a random valid identity.
+pub fn make_create_user_request(ctx: &TestContext) -> CreateUser {
     let username = random_username();
+    let (identity, signature) = create_identity(&ctx.signer).unwrap();
+
     CreateUser {
         username: username.clone(),
         password: "hunter2".into(),
-        public_key: "test_public_key".into(),
+        uuid: identity,
+        signature: signature_to_base64(&signature),
     }
 }
 

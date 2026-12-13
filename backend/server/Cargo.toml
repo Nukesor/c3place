@@ -41,6 +41,7 @@ path = "src/bin/seed.rs"
 
 [dev-dependencies]
 axum-test = "21"
+rand = "0.10"
 reqwest.workspace = true
 rstest = "0.28"
 tokio-retry.workspace = true

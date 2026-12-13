@@ -11,6 +11,10 @@ pub struct Config {
 
     #[serde(default)]
     pub server: ServerConfig,
+
+    /// Path to the public key file used for signature verification
+    #[serde(default)]
+    pub verifying_key: PathBuf,
 }
 
 /// Configuration for the HTTP server.
@@ -43,6 +47,7 @@ impl Default for Config {
             database_url: "postgres://localhost:5432/c3place".into(),
 
             server: ServerConfig::default(),
+            verifying_key: PathBuf::from("./id_ed25519"),
         }
     }
 }
