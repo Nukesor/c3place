@@ -1,4 +1,5 @@
 pub mod config;
+pub mod identity;
 pub mod tracing;
 
 pub use tracing::{install_test_tracing, install_tracing};
