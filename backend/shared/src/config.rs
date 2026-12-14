@@ -19,6 +19,9 @@ pub struct Config {
     #[serde(default)]
     pub canvas: CanvasConfig,
 
+    #[serde(default)]
+    pub printer: PrinterConfig,
+
     /// Path to the public key file used for signature verification
     #[serde(default)]
     pub verifying_key: PathBuf,
@@ -100,6 +103,52 @@ impl Default for CanvasConfig {
     }
 }
 
+/// Print speed of the raster mode
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum PrintSpeed {
+    High,
+    Mid,
+    Slow,
+}
+
+/// Print speed of the raster mode
+///
+/// Darker color means faster print head wear.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum PrintColor {
+    Black,
+    Cyan,
+    Magenta,
+    Yellow,
+}
+
+/// Configuration for the endcoding options.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PrinterConfig {
+    /// The printer speed
+    pub printer_location: PathBuf,
+
+    /// The printer speed
+    pub speed: PrintSpeed,
+
+    /// The printer color
+    pub color: PrintColor,
+
+    /// The timeout in seconds to wait between prints
+    pub timeout: u64,
+}
+
+impl Default for PrinterConfig {
+    fn default() -> Self {
+        Self {
+            printer_location: PathBuf::from("/dev/usb/lp0"),
+            speed: PrintSpeed::Slow,
+            color: PrintColor::Cyan,
+            timeout: 5,
+        }
+    }
+}
+
 impl Config {
     /// Either get the config from an existing configuration file or
     /// create a new one from scratch
@@ -137,9 +186,10 @@ impl Config {
             database_url: "postgres://localhost:5432/c3place".into(),
 
             server: ServerConfig::default(),
+            canvas: CanvasConfig::default(),
+            printer: PrinterConfig::default(),
             verifying_key: Self::get_config_dir()?.join("signing_key.pub"),
             signing_key: None,
-            canvas: CanvasConfig::default(),
         })
     }
 

@@ -1,5 +1,7 @@
 use std::{thread::sleep, time::Duration};
 
+use image::Luma;
+use qrcode::QrCode;
 use shared::{
     Config,
     eyre_prelude::*,
@@ -7,6 +9,10 @@ use shared::{
     log_prelude::*,
     tracing::*,
 };
+
+use crate::star_driver::TSP100;
+
+mod star_driver;
 
 pub fn main() -> Result<()> {
     install_tracing("RUST_LOG")?;
@@ -42,9 +48,17 @@ pub fn main() -> Result<()> {
         info!("Creating new identity QR code with URL: {url}");
 
         // TOOD: Print that shit
+        let qrcode = QrCode::new(&url).wrap_err(format!("Failed to create QR-code: {url}"))?;
+        let image = qrcode.render::<Luma<u8>>().build();
+        // Debug write to disk as png:
+        //image
+        //    .save("/tmp/qrcode.png")
+        //    .wrap_err("Failed to write QR-code to disk")?;
 
-        // Wait 2 secs for good measure.
-        sleep(Duration::from_secs(2));
+        TSP100::print_qrcode(&config.printer).wrap_err("Failed printing")?;
+
+        // Wait a few secs for the printer to do its job.
+        sleep(Duration::from_secs(config.printer.timeout));
 
         // Read the print in case enter was spammed.
         stdin

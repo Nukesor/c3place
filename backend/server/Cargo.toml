@@ -41,13 +41,13 @@ name = "seed"
 path = "src/bin/seed.rs"
 
 [[bench]]
-name = "canvas"
 harness = false
+name = "canvas"
 
 [dev-dependencies]
 axum-test = "21"
 criterion = "0.8"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image.workspace = true
 rand = "0.10"
 reqwest.workspace = true
 rstest = "0.28"
