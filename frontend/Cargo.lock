@@ -237,7 +237,9 @@ dependencies = [
  "api-client",
  "dioxus",
  "gloo-storage",
+ "tracing",
  "uuid",
+ "wasm-bindgen",
  "web-sys",
 ]
 

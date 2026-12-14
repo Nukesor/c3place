@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{app::Route, state::auth::AuthState};
+use crate::{app::Route, components::painted_canvas::PaintedCanvas, state::auth::AuthState};
 
 /// Landing page
 #[component]
@@ -17,5 +17,7 @@ pub fn Home() -> Element {
         } else {
             Link { to: Route::Login {}, "Log in" }
         }
+
+        PaintedCanvas {}
     }
 }
