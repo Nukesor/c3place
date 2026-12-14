@@ -7,6 +7,7 @@ use crate::state::AppState;
 pub mod api;
 pub mod cli;
 pub mod extractors;
+pub mod image;
 pub mod openapi;
 pub mod password;
 pub mod routes;
