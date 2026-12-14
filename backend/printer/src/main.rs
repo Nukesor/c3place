@@ -1,6 +1,5 @@
 use std::{thread::sleep, time::Duration};
 
-use image::Luma;
 use qrcode::QrCode;
 use shared::{
     Config,
@@ -10,7 +9,7 @@ use shared::{
     tracing::*,
 };
 
-use crate::star_driver::TSP100;
+use crate::star_driver::TSP100II;
 
 mod star_driver;
 
@@ -47,15 +46,17 @@ pub fn main() -> Result<()> {
 
         info!("Creating new identity QR code with URL: {url}");
 
-        // TOOD: Print that shit
         let qrcode = QrCode::new(&url).wrap_err(format!("Failed to create QR-code: {url}"))?;
-        let image = qrcode.render::<Luma<u8>>().build();
         // Debug write to disk as png:
+        // use image::Luma;
+        //let image = qrcode
+        //    .render::<Luma<u8>>()
+        //    .build();
         //image
         //    .save("/tmp/qrcode.png")
         //    .wrap_err("Failed to write QR-code to disk")?;
 
-        TSP100::print_qrcode(&config.printer).wrap_err("Failed printing")?;
+        TSP100II::print_qrcode(&config.printer, qrcode).wrap_err("Failed printing")?;
 
         // Wait a few secs for the printer to do its job.
         sleep(Duration::from_secs(config.printer.timeout));
