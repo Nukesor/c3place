@@ -1,4 +1,4 @@
-set dotenv-load := true
+export PC_NO_SERVER := "true"
 
 up:
     process-compose up
