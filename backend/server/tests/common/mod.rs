@@ -1,4 +1,5 @@
 #![macro_use]
+#![allow(dead_code)]
 pub mod client;
 pub mod context;
 pub mod database;
