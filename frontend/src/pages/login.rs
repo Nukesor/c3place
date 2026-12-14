@@ -40,7 +40,9 @@ pub fn Login() -> Element {
     };
 
     rsx! {
-        h1 {Link {to: Route::Home {}, "c3place" }}
+        h1 {
+            Link { to: Route::Home {}, "c3place" }
+        }
         p { "A collaborative canvas for the Chaos Communication Congress" }
 
         if auth_state.is_logged_in() {

@@ -1,8 +1,31 @@
 /* Global styles */
 
-canvas {
-    overflow: hidden;
-    width: 100%;
-    position: absolute;
+body {
+    font-family: sans-serif;
+}
+
+.canvas-input {
+    position: fixed;
     inset: 0;
+    cursor: grab;
+
+    canvas {
+        position: absolute;
+        top: 200;
+        left: 0;
+        image-rendering: pixelated;
+        transform-origin: 0 0;
+        will-change: transform;
+    }
+}
+
+/* everything drawn above the map and pixels.
+Buttons, header, etc.*/
+.ui-overlay {
+    z-index: 1;
+    position: absolute;
+    background-color: #908be0;
+    border-radius: 5px;
+    border: 4px solid #708bd0;
+    padding: 0.5em;
 }
