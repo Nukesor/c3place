@@ -1,5 +1,5 @@
 [workspace]
-members = ["api-client", "api-types", "db", "server", "shared"]
+members = ["api-client", "api-types", "db", "printer", "server", "shared"]
 resolver = "2"
 
 [workspace.package]
