@@ -2,6 +2,7 @@
 //!
 //! These routes take care of creating, getting and manipulating the user entity.
 
+use api_types::RegisterIdentity;
 use c3place_db::{DbClient, models};
 use sea_orm::{
     ActiveValue::{self, Set},
@@ -65,6 +66,53 @@ pub async fn user_create(
 
     info!("Created new user: {:?}", inserted_user.username);
     Ok((StatusCode::CREATED, Json(inserted_user.into())))
+}
+
+/// Register a new identity to the current user.
+#[utoipa::path(
+    post,
+    path = "/api/users/identity",
+    tag = "users",
+    request_body = RegisterIdentity,
+    responses(
+        (status = 200, description = "Identity successfully registered"),
+        (status = 400, description = "Invalid input", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 409, description = "Identity is already registered", body = ErrorResponse),
+    )
+)]
+pub async fn register_identity(
+    user: models::user::Model,
+    db: DbClient,
+    verifier: VerifyingKey,
+    Json(payload): Json<RegisterIdentity>,
+) -> Result<(), ApiError> {
+    let Ok(signature) = signature_from_base64(&payload.signature) else {
+        return Err(ApiError::BadRequest {
+            message: "Invalid signature base64 encoding.".into(),
+        });
+    };
+
+    if !verify_identity(verifier, payload.uuid, &signature) {
+        return Err(ApiError::Forbidden {
+            message: "Invalid signature.".into(),
+        });
+    }
+
+    let identity = models::identity::ActiveModel {
+        id: ActiveValue::Set(payload.uuid),
+        user_id: ActiveValue::Set(user.id),
+    };
+    let inserted_identity = db.create_identity(identity).await?;
+
+    db.commit().await?;
+
+    info!(
+        "User '{}' ({}) registered new identity '{}'",
+        user.username, user.id, inserted_identity.id
+    );
+
+    Ok(())
 }
 
 /// Get a list of all users.
@@ -149,8 +197,8 @@ pub async fn user_current(user: models::user::Model) -> Result<Json<User>, ApiEr
     responses(
         (status = 200, description = "Profile updated successfully", body = User),
         (status = 400, description = "Invalid input", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 409, description = "Username already taken", body = ErrorResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
     )
 )]
 pub async fn user_update_profile(

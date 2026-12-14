@@ -46,6 +46,7 @@ pub fn create_router(app_state: AppState) -> Router {
             get(user_current).patch(user_update_profile),
         )
         .route("/api/users/me/password", post(user_change_password))
+        .route("/api/users/identity", post(register_identity))
         .route("/api/users/{id}", get(user_get))
         .route("/api/login", post(login))
         // Disable the swagger ui for now.

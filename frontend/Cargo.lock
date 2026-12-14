@@ -33,6 +33,7 @@ dependencies = [
  "api-types",
  "reqwest 0.13.5",
  "serde",
+ "uuid",
 ]
 
 [[package]]

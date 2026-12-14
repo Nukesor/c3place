@@ -15,6 +15,16 @@ pub struct CreateUser {
     pub signature: String,
 }
 
+/// Payload used to link a new identity to a user.
+#[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RegisterIdentity {
+    /// The initial UUID identity that's used to create this account.
+    pub uuid: Uuid,
+    /// The base64 encoded signature over the UUID.
+    pub signature: String,
+}
+
 /// Payload used when a user is queried.
 ///
 /// Explicitly **does not** include password hash.

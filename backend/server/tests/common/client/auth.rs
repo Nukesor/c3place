@@ -1,12 +1,10 @@
 use axum_test::TestResponse;
-use c3place::{
-    api::{CreateLoginSession, User},
-    password::hash_password,
-};
+use c3place::{api::CreateLoginSession, password::hash_password};
 use c3place_db::{DbClient, models};
 use sea_orm::ActiveValue;
+use shared::identity::create_identity;
 
-use crate::common::context::TestContext;
+use crate::common::{client::user::TestUser, context::TestContext};
 
 impl TestContext {
     /// Login with credentials
@@ -15,19 +13,21 @@ impl TestContext {
     }
 
     /// Create a user, login and return both the user and the auth token.
-    pub async fn create_authenticated_user(&self) -> (User, String) {
+    pub async fn create_authenticated_user(&self) -> TestUser {
         self.create_user_db(false).await
     }
 
     /// Create an admin user, login and return both the user and the auth token.
-    pub async fn create_authenticated_admin(&self) -> (User, String) {
+    pub async fn create_authenticated_admin(&self) -> TestUser {
         self.create_user_db(true).await
     }
 
     /// Create a user, login and return both the user and the auth token.
     ///
+    /// The created user always has a identity pre-attached.
+    ///
     /// `is_admin` controls whether the user has admin privileges.
-    async fn create_user_db(&self, is_admin: bool) -> (User, String) {
+    async fn create_user_db(&self, is_admin: bool) -> TestUser {
         let username = super::random_username();
         let db_client = DbClient::from_db(&self.db).await.unwrap();
         let user = db_client
@@ -39,11 +39,24 @@ impl TestContext {
             })
             .await
             .unwrap();
+
+        // Create the identity
+        let (identity, signature) =
+            create_identity(&self.signer).expect("Failed to create signature");
+        let identity = models::identity::ActiveModel {
+            id: ActiveValue::Set(identity),
+            user_id: ActiveValue::Set(user.id),
+        };
+        let identity = db_client
+            .create_identity(identity)
+            .await
+            .expect("Failed to create identity for db user");
         db_client
             .commit()
             .await
-            .expect("Failed to create test db user");
+            .expect("Failed to commit test user");
 
+        // Create a valid login session
         let login_request = CreateLoginSession {
             identifier: user.username.clone(),
             password: "hunter2".into(),
@@ -59,6 +72,11 @@ impl TestContext {
             .unwrap()
             .to_string();
 
-        (user.into(), auth_header)
+        TestUser {
+            user: user.into(),
+            token: auth_header,
+            identity: identity.id.to_string(),
+            signature,
+        }
     }
 }
