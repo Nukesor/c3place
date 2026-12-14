@@ -149,6 +149,39 @@ cleanup-test-databases:
     echo "Cleaning up test databases"
     cargo --quiet run --bin test-db cleanup
 
+# Start database container for local development
+[group('db')]
+start-dev-database:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    container="c3place_postgres"
+
+    if podman ps --format "{{{{.Names}}" | grep -wq "$container"; then
+        echo "Database is running."
+        exit
+    fi
+
+    if ! podman inspect "$container" &> /dev/null; then
+        set -x
+        podman create \
+            --name "$container" \
+            -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -e POSTGRES_USER=$(whoami) \
+            -e POSTGRES_DB=c3place \
+            -p ${DEV_DB_PORT}:5432 docker.io/postgres:18 \
+            postgres
+    fi
+
+    podman start "$container"
+
+    podman wait --condition=running "$container"
+
+# Stop database container for local development
+[group('db')]
+stop-dev-database:
+    podman stop --ignore "c3place_postgres"
+
 ####### ------ Private Helpers ------ #######
 
 # Ensures that one or more required commands are installed
