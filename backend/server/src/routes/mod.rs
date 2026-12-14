@@ -8,17 +8,15 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::state::AppState;
 
-// Only include the frontend in release builds.
-pub mod frontend;
-pub mod health;
-pub mod login_session;
-pub mod user;
+mod frontend;
+mod health;
+mod login_session;
+mod user;
 
-pub mod all {
-    pub use super::{frontend::*, health::*, login_session::*, user::*};
-}
-
-pub use all::*;
+pub use frontend::*;
+pub use health::*;
+pub use login_session::*;
+pub use user::*;
 
 /// Static files that may be used by various routes.
 pub static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static/files");

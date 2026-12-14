@@ -1,5 +1,6 @@
+use api_types::CreateLoginSession;
 use axum_test::TestResponse;
-use c3place::{api::CreateLoginSession, password::hash_password};
+use c3place::password::hash_password;
 use c3place_db::{DbClient, models};
 use sea_orm::ActiveValue;
 use shared::identity::create_identity;

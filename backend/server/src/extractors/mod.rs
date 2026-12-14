@@ -1,6 +1,9 @@
 /// Database connection/transaction handling
-pub mod db;
+mod db;
 /// Identity verification
-pub mod identity;
+mod identity;
 /// User authentication and extraction.
-pub mod user;
+mod user;
+
+pub use db::Tx;
+pub use user::SESSION_COOKIE;

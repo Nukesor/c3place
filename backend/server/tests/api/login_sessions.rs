@@ -1,4 +1,4 @@
-use c3place::api::{CreateLoginSession, LoginSession, User};
+use api_types::{CreateLoginSession, LoginSession, User};
 use color_eyre::Result;
 use rstest::*;
 

@@ -1,7 +1,7 @@
 pub mod auth;
 pub mod user;
 
-use c3place::api::CreateUser;
+use api_types::CreateUser;
 use shared::identity::{create_identity, signature_to_base64};
 use uuid::Uuid;
 

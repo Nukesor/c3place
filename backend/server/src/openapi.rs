@@ -1,13 +1,10 @@
 use std::{fs, path::PathBuf};
 
+use api_types::{CreateUser, UpdateUserProfile, User};
 use color_eyre::eyre::Context;
 use utoipa::OpenApi;
 
-use crate::{
-    api::{CreateUser, ErrorResponse, UpdateUserProfile, User},
-    cli::OutputFormat,
-    routes::all::*,
-};
+use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -15,6 +12,7 @@ use crate::{
         health,
         login,
         user_create,
+        register_identity,
         user_current,
         user_get,
         user_list,

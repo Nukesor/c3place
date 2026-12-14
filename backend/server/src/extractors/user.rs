@@ -11,7 +11,7 @@ use crate::{api::error::ApiError, state::AppState};
 /// The name of the session cookie that's set at login and read by the auth extractor.
 ///
 /// Used as a fallback when the `Authorization` header is absent.
-pub(crate) const SESSION_COOKIE: &str = "c3place_session";
+pub const SESSION_COOKIE: &str = "c3place_session";
 
 /// Extractor for getting the current authenticated user.
 ///

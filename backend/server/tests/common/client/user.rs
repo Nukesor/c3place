@@ -1,6 +1,5 @@
-use api_types::{RegisterIdentity, User};
+use api_types::{CreateUser, RegisterIdentity, User};
 use axum_test::TestResponse;
-use c3place::api::CreateUser;
 use shared::identity::{Signature, signature_to_base64};
 use uuid::Uuid;
 

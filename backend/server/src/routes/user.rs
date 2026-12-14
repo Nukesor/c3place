@@ -2,7 +2,7 @@
 //!
 //! These routes take care of creating, getting and manipulating the user entity.
 
-use api_types::RegisterIdentity;
+use api_types::{ChangePassword, CreateUser, RegisterIdentity, UpdateUserProfile, User};
 use c3place_db::{DbClient, models};
 use sea_orm::{
     ActiveValue::{self, Set},
@@ -11,7 +11,6 @@ use sea_orm::{
 use shared::identity::{VerifyingKey, signature_from_base64, verify_identity};
 
 use crate::{
-    api::{ChangePassword, CreateUser, UpdateUserProfile, User},
     log_prelude::*,
     password::{hash_password, verify_password},
     route_prelude::*,

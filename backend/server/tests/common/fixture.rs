@@ -1,4 +1,4 @@
-use c3place::api::{CreateLoginSession, CreateUser, User};
+use api_types::{CreateLoginSession, CreateUser, User};
 use color_eyre::Result;
 
 use crate::common::prelude::*;

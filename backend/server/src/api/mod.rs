@@ -1,12 +1,4 @@
 pub mod error;
 
-pub use api_types::{
-    ChangePassword,
-    CreateLoginSession,
-    CreateUser,
-    LoginSession,
-    ResetPassword,
-    UpdateUserProfile,
-    User,
-    error::ErrorResponse,
-};
+/// Public re-export of api_types for convenience.
+pub use api_types::error::ErrorResponse;

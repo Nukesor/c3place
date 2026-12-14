@@ -1,8 +1,8 @@
+use api_types::{CreateLoginSession, LoginSession};
 use c3place_db::{DbClient, models};
 
 use crate::{
-    api::{CreateLoginSession, LoginSession},
-    extractors::user::SESSION_COOKIE,
+    extractors::SESSION_COOKIE,
     log_prelude::*,
     password::verify_password,
     route_prelude::*,
