@@ -19,11 +19,14 @@ fn test_image_pixels() -> Vec<u32> {
         .collect()
 }
 
-/// Benchmark the encode of a single tile on the canvas.
+/// Used to benchmark the encode of a single tile on the canvas with custom quality/method
+/// parameters.
 ///
 /// We use a beautiful test image to test against some somewhat realistic data.
 fn encode_tile(c: &mut Criterion) {
-    let mut canvas = Canvas::new();
+    let quality = 90.0;
+    let method = 4;
+    let mut canvas = Canvas::new(128, 3, 3, quality, method);
     canvas.load_tile(0, 0, test_image_pixels()).unwrap();
 
     c.bench_function("encode_tile", |b| {

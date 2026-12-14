@@ -12,6 +12,9 @@ pub struct Config {
     #[serde(default)]
     pub server: ServerConfig,
 
+    #[serde(default)]
+    pub canvas: CanvasConfig,
+
     /// Path to the public key file used for signature verification
     #[serde(default)]
     pub verifying_key: PathBuf,
@@ -43,6 +46,52 @@ impl Default for ServerConfig {
             base_url: "localhost:8080".to_string(),
             host: None,
             port: None,
+        }
+    }
+}
+
+/// Configuration for the endcoding options.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct CanvasConfig {
+    /// The side of a single square tile of a canvas.
+    pub tile_size: usize,
+    /// The amounts of tiles on the x-axis (width) of the canvas.
+    pub tiles_amount_x: usize,
+    /// The amounts of tiles on the y-axis (height) of the canvas.
+    pub tiles_amount_y: usize,
+
+    /// The webp encoding quality
+    pub quality: f32,
+    /// The webp encoding method.
+    ///
+    /// Valid values are 1-6, with 6 being the slowest, but smallest.
+    pub method: i32,
+}
+
+impl CanvasConfig {
+    /// Return the total dimensions of the canvas.
+    ///
+    /// (width, height)
+    pub fn dimensions(&self) -> (usize, usize) {
+        (
+            self.tiles_amount_x * self.tile_size,
+            self.tiles_amount_y * self.tile_size,
+        )
+    }
+}
+
+impl Default for CanvasConfig {
+    fn default() -> Self {
+        // For posterity on my beefy 9700X3D:
+        // - Q: 90, M: 4 = <1ms per draw
+        // - Q: 95, M: 5 = ~6ms per draw
+        // - Q: 100, M: 6 = >110ms per draw
+        Self {
+            tile_size: 128,
+            tiles_amount_x: 15,
+            tiles_amount_y: 10,
+            quality: 90.0,
+            method: 4,
         }
     }
 }
@@ -85,6 +134,7 @@ impl Config {
             server: ServerConfig::default(),
             verifying_key: Self::get_config_dir()?.join("signing_key.pub"),
             signing_key: None,
+            canvas: CanvasConfig::default(),
         })
     }
 
