@@ -1,43 +1,11 @@
 use dioxus::prelude::*;
 
-use crate::{logic::api_client::get_authed_api_client, state::auth::AuthState};
+use crate::{app::Route, state::auth::AuthState};
 
 /// Landing page
 #[component]
 pub fn Home() -> Element {
     let mut auth_state = use_context::<AuthState>();
-
-    let mut identifier = use_signal(String::new);
-    let mut password = use_signal(String::new);
-    let mut error_message = use_signal(|| None::<String>);
-    let mut submitting = use_signal(|| false);
-
-    let on_submit = move |evt: Event<FormData>| {
-        evt.prevent_default();
-
-        let id = identifier.read().clone();
-        let pw = password.read().clone();
-
-        if id.is_empty() || pw.is_empty() {
-            error_message.set(Some("Please fill in all fields.".to_string()));
-            return;
-        }
-
-        submitting.set(true);
-        error_message.set(None);
-
-        spawn(async move {
-            let client = get_authed_api_client();
-            match client.login(id, pw).await {
-                Ok(session) => {
-                    auth_state.login(&session.id.to_string());
-                    password.set(String::new());
-                }
-                Err(e) => error_message.set(Some(e.to_string())),
-            }
-            submitting.set(false);
-        });
-    };
 
     rsx! {
         h1 { "c3place" }
@@ -47,28 +15,7 @@ pub fn Home() -> Element {
             p { "You are logged in." }
             button { onclick: move |_| auth_state.logout(), "Logout" }
         } else {
-            form { onsubmit: on_submit,
-                label { r#for: "identifier", "Username or Email" }
-                input {
-                    r#type: "text",
-                    id: "identifier",
-                    value: "{identifier}",
-                    oninput: move |evt| identifier.set(evt.value()),
-                    disabled: *submitting.read(),
-                }
-                label { r#for: "password", "Password" }
-                input {
-                    r#type: "password",
-                    id: "password",
-                    value: "{password}",
-                    oninput: move |evt| password.set(evt.value()),
-                    disabled: *submitting.read(),
-                }
-                button { r#type: "submit", disabled: *submitting.read(), "Login" }
-            }
-            if let Some(err) = error_message.read().as_ref() {
-                p { "{err}" }
-            }
+            Link { to: Route::Login {}, "Log in" }
         }
     }
 }

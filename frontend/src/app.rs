@@ -1,12 +1,18 @@
 use dioxus::prelude::*;
 
-use crate::{logic::api_client::get_authed_api_client, pages::home::Home, state::auth::AuthState};
+use crate::{
+    logic::api_client::get_authed_api_client,
+    pages::{home::Home, login::Login},
+    state::auth::AuthState,
+};
 
 /// All routes in the application.
 #[derive(Clone, Routable, Debug, PartialEq)]
 pub enum Route {
     #[route("/")]
     Home {},
+    #[route("/login")]
+    Login {},
 }
 
 /// Root application component.
