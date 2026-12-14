@@ -1,4 +1,8 @@
-use std::{fs::File, io::prelude::*, path::PathBuf};
+use std::{
+    fs::{File, create_dir_all},
+    io::prelude::*,
+    path::PathBuf,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -99,7 +103,7 @@ impl Default for CanvasConfig {
 impl Config {
     /// Either get the config from an existing configuration file or
     /// create a new one from scratch
-    pub fn new(path: &Option<PathBuf>) -> Result<Self> {
+    pub fn new(path: Option<&PathBuf>) -> Result<Self> {
         let path = if let Some(path) = path {
             path.clone()
         } else {
@@ -108,6 +112,7 @@ impl Config {
 
         // The config file doesn't exists. Create a default configuration.
         if !path.exists() {
+            create_dir_all(Config::get_config_dir()?)?;
             let default_config = Config::default_config()?;
             std::fs::write(&path, serde_yaml::to_string(&default_config)?)?;
             warn!("No config file found at path {path:?}. Default config has been created!");

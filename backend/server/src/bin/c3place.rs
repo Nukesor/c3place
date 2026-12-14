@@ -17,7 +17,7 @@ async fn main() -> Result<()> {
 
     install_tracing("RUST_LOG").wrap_err("Failed to initialize logging.")?;
 
-    let config = Config::new(&cli.config)?;
+    let config = Config::new(cli.config.as_ref())?;
 
     match cli.command {
         Commands::Serve { host, port } => serve(host, port, config).await,

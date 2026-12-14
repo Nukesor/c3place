@@ -28,7 +28,7 @@ async fn main() -> Result<()> {
     color_eyre::install()?;
     install_tracing("RUST_LOG").wrap_err("Failed to initialize logging")?;
 
-    let config = Config::new(&None)?;
+    let config = Config::new(None)?;
 
     seed(config).await
 }
