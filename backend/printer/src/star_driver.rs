@@ -90,9 +90,29 @@ impl TSP100II {
         message.extend(TSP100II::PAGE_LENGTH);
         message.extend(TSP100II::print_speed(config.speed));
         message.extend(TSP100II::print_color(config.color));
+        message.extend(Self::qrcode_payload(qrcode)?);
+        message.extend(TSP100II::FORM_FEED);
+        message.extend(TSP100II::END_RASTER);
 
-        // Print the qrcode, which is a bit involved
-        // The printer expect byte-packed. I.e. 8 pixels -> 1 byte.
+        let mut file = File::options()
+            .write(true)
+            .open(&config.printer_location)
+            .wrap_err(format!(
+                "Failed to open printer at {:?}",
+                config.printer_location
+            ))?;
+
+        file.write_all(&message)
+            .wrap_err("Failed to write payload to printer")?;
+
+        Ok(())
+    }
+
+    /// Build the payload to print the qrcode.
+    ///
+    /// Each pixel line gets its own instruction and the printer expect the dots to be byte-packed.
+    /// I.e. 8 pixels -> 1 byte.
+    pub fn qrcode_payload(qrcode: QrCode) -> Result<Vec<u8>> {
         let width = qrcode.width();
 
         // For simplicity sake, we just make every individual QR-code square 8 dots wide.
@@ -108,7 +128,6 @@ impl TSP100II {
         // Get the amount of padding chunks to center the QR code.
         // We only need padding on the left, the right side is just auto-truncated.
         let left_padding = (Self::CHUNKS_PER_LINE - width) / 2;
-
         // Convert the qrcode into a single stream of black/white.
         let qrcode_colors = qrcode.into_colors();
         let mut squares = qrcode_colors.iter();
@@ -155,22 +174,6 @@ impl TSP100II {
         //    }
         //}
 
-        message.extend(image_payload);
-
-        message.extend(TSP100II::FORM_FEED);
-        message.extend(TSP100II::END_RASTER);
-
-        let mut file = File::options()
-            .write(true)
-            .open(&config.printer_location)
-            .wrap_err(format!(
-                "Failed to open printer at {:?}",
-                config.printer_location
-            ))?;
-
-        file.write_all(&message)
-            .wrap_err("Failed to write payload to printer")?;
-
-        Ok(())
+        Ok(image_payload)
     }
 }
