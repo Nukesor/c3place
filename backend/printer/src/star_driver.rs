@@ -5,6 +5,7 @@
 
 use std::{fs::File, io::Write, iter::repeat_n};
 
+use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use qrcode::{Color, QrCode};
 use shared::{
     config::{PrintColor, PrintSpeed, PrinterConfig},
@@ -28,6 +29,13 @@ pub struct TSP100II;
 impl TSP100II {
     /// 8dot chunks per line.
     pub const CHUNKS_PER_LINE: usize = 72;
+
+    /// Dots per line.
+    pub const DOTS_PER_LINE: usize = Self::CHUNKS_PER_LINE * 8;
+
+    /// The font that's used to render text.
+    //pub const FONT: &'static [u8] = include_bytes!("../fonts/PressStart2P-Regular.ttf");
+    pub const FONT: &'static [u8] = include_bytes!("../fonts/DepartureMono-Regular.otf");
 
     /// Enter Raster Mode
     /// `ESC * r A`
@@ -74,23 +82,20 @@ impl TSP100II {
         [0x1B, 0x2A, 0x72, 0x51, n, 0x00]
     }
 
-    /// Append one raster line to a payload.
-    fn push_line(payload: &mut Vec<u8>, line: &[u8]) {
-        // The printer expects the line length as a 2-byte u16 in little endian mode.
-        let len = u16::try_from(line.len()).expect("a line is at most CHUNKS_PER_LINE bytes");
-        let [n1, n2] = len.to_le_bytes();
-
-        payload.extend([0x62, n1, n2]);
-        payload.extend(line);
-    }
-
     pub fn print_qrcode(config: &PrinterConfig, qrcode: QrCode) -> Result<()> {
         let mut message = Vec::new();
         message.extend(TSP100II::RASTER);
         message.extend(TSP100II::PAGE_LENGTH);
         message.extend(TSP100II::print_speed(config.speed));
         message.extend(TSP100II::print_color(config.color));
-        message.extend(Self::qrcode_payload(qrcode)?);
+
+        message.extend(Self::text_raster_payload("C3PLACE", 80.0)?);
+        message.extend(Self::spacing_raster_payload(32));
+        message.extend(Self::qrcode_raster_payload(qrcode)?);
+        message.extend(Self::spacing_raster_payload(32));
+        message.extend(Self::text_raster_payload("REGISTER NOW", 54.0)?);
+        message.extend(Self::spacing_raster_payload(20));
+
         message.extend(TSP100II::FORM_FEED);
         message.extend(TSP100II::END_RASTER);
 
@@ -108,11 +113,98 @@ impl TSP100II {
         Ok(())
     }
 
-    /// Build the payload to print the qrcode.
+    /// Append one raster line to a payload.
+    fn push_raster_line(payload: &mut Vec<u8>, line: &[u8]) {
+        // The printer expects the line length as a 2-byte u16 in little endian mode.
+        let len = u16::try_from(line.len()).expect("a line is at most CHUNKS_PER_LINE bytes");
+        let [n1, n2] = len.to_le_bytes();
+
+        payload.extend([0x62, n1, n2]);
+        payload.extend(line);
+    }
+
+    /// Create a payload of empty raster lines.
+    pub fn spacing_raster_payload(lines: usize) -> Vec<u8> {
+        let mut payload = Vec::new();
+        for _ in 0..lines {
+            Self::push_raster_line(&mut payload, &[0x00]);
+        }
+
+        payload
+    }
+
+    /// Create a raster payload that renders a single line of text in a given font size.
     ///
-    /// Each pixel line gets its own instruction and the printer expect the dots to be byte-packed.
-    /// I.e. 8 pixels -> 1 byte.
-    pub fn qrcode_payload(qrcode: QrCode) -> Result<Vec<u8>> {
+    /// The given text is centered horizontally.
+    ///
+    /// Returns an error if the text doesn't fit onto a line.
+    pub fn text_raster_payload(text: &str, font_size: f32) -> Result<Vec<u8>> {
+        // Load the font
+        let font = FontRef::try_from_slice(Self::FONT).expect("the font is valid");
+        let font = font.as_scaled(PxScale::from(font_size));
+
+        // Get the full text width in chars pixels to make sure it fits onto our printer.
+        let text_width: f32 = text.chars().map(|c| font.h_advance(font.glyph_id(c))).sum();
+        if text_width > Self::DOTS_PER_LINE as f32 {
+            bail!(
+                "Text {text:?} is {text_width} dots wide, which doesn't fit into {} dots",
+                Self::DOTS_PER_LINE
+            );
+        }
+
+        // Initialize a simple matrix as canvas for us to render the text into.
+        // - Canvas height is font height + line gap
+        // - Canvas width is the printer's dots per line.
+        let height = (font.height() + font.line_gap()).ceil() as usize;
+        let mut canvas = vec![vec![false; Self::DOTS_PER_LINE]; height];
+
+        // The current cursor position, as we print one char at a time from left to right.
+        let mut cursor = (Self::DOTS_PER_LINE as f32 - text_width) / 2.0;
+
+        // Iterate through the chars and render each char into our canvas.
+        //
+        // Most of this code is copy-pasted from the upstream example:
+        // https://github.com/alexheretic/ab-glyph/blob/main/dev/examples/ascii.rs
+        for character in text.chars() {
+            let mut glyph = font.scaled_glyph(character);
+            glyph.position = point(cursor, font.ascent());
+
+            // Update cursor position
+            cursor += font.h_advance(glyph.id);
+
+            let Some(outline) = font.outline_glyph(glyph) else {
+                continue;
+            };
+            let bounds = outline.px_bounds();
+            outline.draw(|x, y, coverage| {
+                let x = (bounds.min.x + x as f32) as usize;
+                let y = (bounds.min.y + y as f32) as usize;
+
+                // Some very rough shading approximation
+                if coverage > 0.5
+                    && let Some(dot) = canvas.get_mut(y).and_then(|row| row.get_mut(x))
+                {
+                    *dot = true;
+                }
+            });
+        }
+
+        // Now we got our pixel matrix, but we need to pack every 8 dots into one byte.
+        let mut payload = Vec::new();
+        for row in canvas {
+            let packed: Vec<u8> = row
+                .chunks(8)
+                // Every 8 pixel chunk is appended onto the byte one bit at a time after shifting
+                // everything to the left..
+                .map(|chunk| chunk.iter().fold(0, |byte, dot| byte << 1 | u8::from(*dot)))
+                .collect();
+            Self::push_raster_line(&mut payload, &packed);
+        }
+
+        Ok(payload)
+    }
+
+    pub fn qrcode_raster_payload(qrcode: QrCode) -> Result<Vec<u8>> {
         let width = qrcode.width();
 
         // For simplicity sake, we just make every individual QR-code square 8 dots wide.
@@ -152,7 +244,7 @@ impl TSP100II {
 
             // Each row of squares is 8 pixels high, so we need print the same pixel line 8 times.
             for _ in 0..8 {
-                Self::push_line(&mut image_payload, &row_payload);
+                Self::push_raster_line(&mut image_payload, &row_payload);
             }
         }
 

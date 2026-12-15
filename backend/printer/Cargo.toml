@@ -8,6 +8,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ab_glyph = "0.2"
 image.workspace = true
 qrcode = "0.15"
 shared.workspace = true
