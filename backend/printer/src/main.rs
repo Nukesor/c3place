@@ -40,7 +40,7 @@ pub fn main() -> Result<()> {
         let base_64_sig = signature_to_base64(&signature);
 
         let url = format!(
-            "{}/register?id={id}&signatur={base_64_sig}",
+            "{}/register?id={id}&signature={base_64_sig}",
             config.server.base_url
         );
 
