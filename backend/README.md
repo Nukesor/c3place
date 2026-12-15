@@ -23,12 +23,12 @@ rustup toolchain install nightly
 
 ## Quick Start
 
-1. Setup a postgres server on your system. Make your use superuser so that it may create/drop databases.
 1. Copy .env config and adjust as needed:
    ```bash
    cp .env.example .env
    ```
-1. Execut the server once to automatically create a default config at `$XDG_CONFIG_HOME/c3place/config.yaml`.
+1. Start a development database container using `just start-dev-database`, or setup a postgres server on your system. Make your user superuser so that it may create/drop databases.
+1. Execute the server once to automatically create a default config at `$XDG_CONFIG_HOME/c3place/config.yaml`.
    ```bash
    just run
    ```
