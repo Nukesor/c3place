@@ -70,7 +70,8 @@ pub fn PaintedCanvas() -> Element {
 
                 interaction
                     .set(Interaction::Dragging {
-                        start: (e.client_coordinates() - canvas_transform.read().translate).to_point()
+                        start: (e.client_coordinates() - canvas_transform.read().translate)
+                            .to_point(),
                     });
             },
             onpointermove: move |e| {
@@ -91,11 +92,8 @@ pub fn PaintedCanvas() -> Element {
                     element.set_pointer_capture(pointer_id).unwrap();
                 }
             },
-            onpointercancel: move |_| {
-                interaction.set(Interaction::None)
-            },
-            onwheel: move |e| {
-                onwheel(e, &mut canvas_transform.write())},
+            onpointercancel: move |_| { interaction.set(Interaction::None) },
+            onwheel: move |e| { onwheel(e, &mut canvas_transform.write()) },
 
             onmounted: move |el| canvas_input.set(Some(el.data().as_web_event())),
 
@@ -106,7 +104,7 @@ pub fn PaintedCanvas() -> Element {
                     "transform: translate({x}px, {y}px) scale({scale});",
                     x = canvas_transform.read().translate.x,
                     y = canvas_transform.read().translate.y,
-                    scale = canvas_transform.read().scale
+                    scale = canvas_transform.read().scale,
                 ),
                 onmounted: move |el| canvas.set(Some(el.data().as_web_event())),
             }
