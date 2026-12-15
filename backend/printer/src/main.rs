@@ -1,6 +1,5 @@
 use std::{thread::sleep, time::Duration};
 
-use qrcode::QrCode;
 use shared::{
     Config,
     eyre_prelude::*,
@@ -11,6 +10,7 @@ use shared::{
 
 use crate::star_driver::TSP100II;
 
+mod escpos;
 mod star_driver;
 
 pub fn main() -> Result<()> {
@@ -46,17 +46,14 @@ pub fn main() -> Result<()> {
 
         info!("Creating new identity QR code with URL: {url}");
 
-        let qrcode = QrCode::new(&url).wrap_err(format!("Failed to create QR-code: {url}"))?;
-        // Debug write to disk as png:
-        // use image::Luma;
-        //let image = qrcode
-        //    .render::<Luma<u8>>()
-        //    .build();
-        //image
-        //    .save("/tmp/qrcode.png")
-        //    .wrap_err("Failed to write QR-code to disk")?;
-
-        TSP100II::print_qrcode(&config.printer, qrcode).wrap_err("Failed printing")?;
+        match config.printer.printer {
+            shared::config::Printer::TSP100II => {
+                TSP100II::print_bon(&config.printer, &url).wrap_err("Failed printing")?;
+            }
+            shared::config::Printer::TMT20III => {
+                escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
+            }
+        }
 
         // Wait a few secs for the printer to do its job.
         sleep(Duration::from_secs(config.printer.timeout));

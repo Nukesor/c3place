@@ -82,7 +82,17 @@ impl TSP100II {
         [0x1B, 0x2A, 0x72, 0x51, n, 0x00]
     }
 
-    pub fn print_qrcode(config: &PrinterConfig, qrcode: QrCode) -> Result<()> {
+    pub fn print_bon(config: &PrinterConfig, url: &str) -> Result<()> {
+        let qrcode = QrCode::new(url).wrap_err(format!("Failed to create QR-code: {url}"))?;
+        // Debug write to disk as png:
+        // use image::Luma;
+        //let image = qrcode
+        //    .render::<Luma<u8>>()
+        //    .build();
+        //image
+        //    .save("/tmp/qrcode.png")
+        //    .wrap_err("Failed to write QR-code to disk")?;
+
         let mut message = Vec::new();
         message.extend(TSP100II::RASTER);
         message.extend(TSP100II::PAGE_LENGTH);

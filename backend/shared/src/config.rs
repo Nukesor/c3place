@@ -122,9 +122,21 @@ pub enum PrintColor {
     Yellow,
 }
 
+/// Which printer model is being used.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum Printer {
+    /// The Star TSP100II
+    TSP100II,
+    /// Epson TM-T20III
+    TMT20III,
+}
+
 /// Configuration for the endcoding options.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PrinterConfig {
+    /// The printer protocol to use
+    pub printer: Printer,
+
     /// The printer speed
     pub printer_location: PathBuf,
 
@@ -141,6 +153,7 @@ pub struct PrinterConfig {
 impl Default for PrinterConfig {
     fn default() -> Self {
         Self {
+            printer: Printer::TMT20III,
             printer_location: PathBuf::from("/dev/usb/lp0"),
             speed: PrintSpeed::Slow,
             color: PrintColor::Cyan,
