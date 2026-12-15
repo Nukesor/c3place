@@ -4,29 +4,16 @@ use dioxus::{
     web::WebEventExt,
 };
 use wasm_bindgen::JsCast;
-
-#[derive(Debug, Clone)]
-struct Position {
-    x: f64,
-    y: f64,
-}
-
-impl From<ClientPoint> for Position {
-    fn from(point: ClientPoint) -> Self {
-        Position {
-            x: point.x,
-            y: point.y,
-        }
-    }
-}
+use web_sys::CanvasRenderingContext2d;
 
 #[derive(Debug)]
 struct CanvasTransform {
-    translate: Position,
+    translate: ClientPoint,
+    scale: f64,
 }
 
 enum Interaction {
-    Dragging { start: Position },
+    Dragging { start: ClientPoint },
     None,
 }
 
@@ -36,7 +23,8 @@ pub fn PaintedCanvas() -> Element {
     let mut canvas = use_signal(|| None::<web_sys::Element>);
     let mut canvas_input = use_signal(|| None::<web_sys::Element>);
     let mut canvas_transform = use_signal(|| CanvasTransform {
-        translate: Position { x: 0.0, y: 0.0 },
+        translate: ClientPoint::zero(),
+        scale: 1.0,
     });
     let mut interaction = use_signal(|| Interaction::None);
 
@@ -54,28 +42,14 @@ pub fn PaintedCanvas() -> Element {
             .dyn_into::<web_sys::CanvasRenderingContext2d>()
             .unwrap();
 
-        context.begin_path();
-
-        context
-            .arc(75.0, 75.0, 50.0, 0.0, std::f64::consts::PI * 2.0)
-            .unwrap();
-
-        context.move_to(110.0, 75.0);
-        context
-            .arc(75.0, 75.0, 35.0, 0.0, std::f64::consts::PI)
-            .unwrap();
-
-        context.move_to(65.0, 65.0);
-        context
-            .arc(60.0, 65.0, 5.0, 0.0, std::f64::consts::PI * 2.0)
-            .unwrap();
-
-        context.move_to(95.0, 65.0);
-        context
-            .arc(90.0, 65.0, 5.0, 0.0, std::f64::consts::PI * 2.0)
-            .unwrap();
-
-        context.stroke();
+        for x in 0..40 {
+            for y in 0..20 {
+                draw_smiley(
+                    &context,
+                    ClientPoint::new((x * 50).into(), (y * 100).into()),
+                );
+            }
+        }
     });
 
     rsx! {
@@ -93,10 +67,7 @@ pub fn PaintedCanvas() -> Element {
 
                 interaction
                     .set(Interaction::Dragging {
-                        start: Position {
-                            x: e.client_coordinates().x - canvas_transform.read().translate.x,
-                            y: e.client_coordinates().y - canvas_transform.read().translate.y,
-                        },
+                        start: (e.client_coordinates() - canvas_transform.read().translate).to_point()
                     });
             },
             onpointermove: move |e| {
@@ -117,8 +88,11 @@ pub fn PaintedCanvas() -> Element {
                     element.set_pointer_capture(pointer_id).unwrap();
                 }
             },
-            onpointercancel: move |_| {},
-            onwheel: move |_| {},
+            onpointercancel: move |_| {
+                interaction.set(Interaction::None)
+            },
+            onwheel: move |e| {
+                onwheel(e, &mut canvas_transform.write())},
 
             onmounted: move |el| canvas_input.set(Some(el.data().as_web_event())),
 
@@ -126,12 +100,78 @@ pub fn PaintedCanvas() -> Element {
                 width: "2000",
                 height: "2000",
                 style: format!(
-                    "transform: translate({x}px, {y}px);",
+                    "transform: translate({x}px, {y}px) scale({scale});",
                     x = canvas_transform.read().translate.x,
                     y = canvas_transform.read().translate.y,
+                    scale = canvas_transform.read().scale
                 ),
                 onmounted: move |el| canvas.set(Some(el.data().as_web_event())),
             }
         }
     }
+}
+
+fn onwheel(e: Event<WheelData>, xform: &mut CanvasTransform) {
+    let scale_delta = match e.delta() {
+        dioxus_elements::geometry::WheelDelta::Pixels(delta) => delta.y,
+        dioxus_elements::geometry::WheelDelta::Lines(delta) => delta.y * 0.02,
+        dioxus_elements::geometry::WheelDelta::Pages(delta) => delta.y * 0.5,
+    };
+    let scale_factor = (-scale_delta).exp();
+
+    let coords = e.client_coordinates();
+    let offset = (coords - xform.translate) * (1.0 - scale_factor);
+
+    xform.translate = xform.translate + offset;
+
+    xform.scale *= scale_factor;
+}
+
+fn draw_smiley(context: &CanvasRenderingContext2d, offset: ClientPoint) {
+    context.begin_path();
+
+    context
+        .arc(
+            offset.x + 75.0,
+            offset.y + 75.0,
+            50.0,
+            0.0,
+            std::f64::consts::PI * 2.0,
+        )
+        .unwrap();
+
+    context.move_to(offset.x + 110.0, offset.y + 75.0);
+    context
+        .arc(
+            offset.x + 75.0,
+            offset.y + 75.0,
+            35.0,
+            0.0,
+            std::f64::consts::PI,
+        )
+        .unwrap();
+
+    context.move_to(offset.x + 65.0, offset.y + 65.0);
+    context
+        .arc(
+            offset.x + 60.0,
+            offset.y + 65.0,
+            5.0,
+            0.0,
+            std::f64::consts::PI * 2.0,
+        )
+        .unwrap();
+
+    context.move_to(offset.x + 95.0, offset.y + 65.0);
+    context
+        .arc(
+            offset.x + 90.0,
+            offset.y + 65.0,
+            5.0,
+            0.0,
+            std::f64::consts::PI * 2.0,
+        )
+        .unwrap();
+
+    context.stroke();
 }
