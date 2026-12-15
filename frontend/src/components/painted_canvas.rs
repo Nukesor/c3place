@@ -6,6 +6,9 @@ use dioxus::{
 use wasm_bindgen::JsCast;
 use web_sys::CanvasRenderingContext2d;
 
+const MIN_SCALE: f64 = 0.1;
+const MAX_SCALE: f64 = 40.0;
+
 #[derive(Debug)]
 struct CanvasTransform {
     translate: ClientPoint,
@@ -118,6 +121,9 @@ fn onwheel(e: Event<WheelData>, xform: &mut CanvasTransform) {
         dioxus_elements::geometry::WheelDelta::Pages(delta) => delta.y * 0.5,
     };
     let scale_factor = (-scale_delta).exp();
+    let old_scale = xform.scale;
+    let new_scale = (old_scale * scale_factor).clamp(MIN_SCALE, MAX_SCALE);
+    let scale_factor = new_scale / old_scale;
 
     let coords = e.client_coordinates();
     let offset = (coords - xform.translate) * (1.0 - scale_factor);
