@@ -10,7 +10,7 @@ use tokio::{
 
 use crate::image::Canvas;
 
-type Pixel = (u16, u16, u32);
+pub type Pixel = (u16, u16, u32);
 
 /// A render worker that sets pixels on the canvas, and renders the canvas every few minutes.
 pub struct Renderer {

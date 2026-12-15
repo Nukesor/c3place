@@ -1,8 +1,9 @@
 use c3place_db::connect_and_migrate;
 use color_eyre::Result;
 use shared::{config::Config, eyre_prelude::*, identity::read_verifying_key, log_prelude::*};
+use tokio::sync::mpsc;
 
-use crate::state::AppState;
+use crate::state::{AppState, PixelSenders};
 
 pub mod api;
 pub mod cli;
@@ -38,7 +39,27 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
 
     let verifying_key = read_verifying_key(&config.verifying_key)
         .wrap_err("Failed to read public signature verification key")?;
-    let app_state = AppState::new(db, config.server.clone(), verifying_key);
+
+    // Initialize all canvas logic
+    let mut render_senders = Vec::new();
+    let mut render_receivers = Vec::new();
+    for _ in 0..config.canvas.canvas_count {
+        // Create a new channel per canvas for the renderer
+        let (sx, rx) = mpsc::channel(10000);
+
+        render_receivers.push(rx);
+        render_senders.push(sx);
+    }
+
+    // Create a new mpsc channel for the pixel bulker, which bulks updates of pixels for sending
+    // them to clients.
+    let (bulker_sender, _bulker_receiver) = mpsc::channel(10000);
+
+    let pixel_sender = PixelSenders {
+        render_senders,
+        bulker_sender,
+    };
+    let app_state = AppState::new(db, config.server.clone(), verifying_key, pixel_sender);
 
     let router = routes::create_router(app_state);
 
