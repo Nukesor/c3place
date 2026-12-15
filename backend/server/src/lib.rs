@@ -12,6 +12,7 @@ pub mod openapi;
 pub mod password;
 pub mod routes;
 pub mod state;
+pub mod workers;
 
 pub(crate) use shared::log_prelude;
 
