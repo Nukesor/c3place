@@ -31,6 +31,7 @@ name = "api-client"
 version = "0.1.0"
 dependencies = [
  "api-types",
+ "bytes",
  "reqwest 0.13.5",
  "serde",
  "uuid",
@@ -237,6 +238,7 @@ dependencies = [
  "api-client",
  "dioxus",
  "gloo-storage",
+ "js-sys",
  "tracing",
  "uuid",
  "wasm-bindgen",

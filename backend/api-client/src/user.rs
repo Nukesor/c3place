@@ -10,7 +10,7 @@ impl ApiClient {
     ///
     /// Requires admin permissions
     pub async fn list_users(&self) -> ApiResult<Vec<User>> {
-        self.execute(self.get("/api/users")).await
+        self.execute_json(self.get("/api/users")).await
     }
 
     /// Create a new user
@@ -23,7 +23,7 @@ impl ApiClient {
         uuid: Uuid,
         signature: &str,
     ) -> ApiResult<User> {
-        self.execute(self.post("/api/users").json(&CreateUser {
+        self.execute_json(self.post("/api/users").json(&CreateUser {
             username: username.to_string(),
             password: password.to_string(),
             uuid,
@@ -47,7 +47,7 @@ impl ApiClient {
 
     /// Update the current user's profile.
     pub async fn update_profile(&self, username: Option<&str>) -> ApiResult<User> {
-        self.execute(self.patch("/api/users/me").json(&UpdateUserProfile {
+        self.execute_json(self.patch("/api/users/me").json(&UpdateUserProfile {
             username: username.map(str::to_string),
         }))
         .await

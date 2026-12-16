@@ -3,6 +3,7 @@ mod error;
 pub mod user;
 
 pub use api_types as types;
+use bytes::Bytes;
 pub use error::{ApiError, ApiResult};
 use reqwest::{
     Client,
@@ -85,7 +86,7 @@ impl ApiClient {
     /// On a non-2xx response, the body is parsed as [`api_types::ErrorResponse`]
     /// to extract the human-readable message. If parsing that fails, a generic status-based
     /// fallback message is used.
-    pub async fn execute<T: serde::de::DeserializeOwned>(
+    pub async fn execute_json<T: serde::de::DeserializeOwned>(
         &self,
         request: reqwest::RequestBuilder,
     ) -> ApiResult<T> {
@@ -98,6 +99,27 @@ impl ApiClient {
         if status.is_success() {
             response
                 .json::<T>()
+                .await
+                .map_err(|e| ApiError::Decode(e.to_string()))
+        } else {
+            Err(ApiError::Status {
+                status,
+                message: extract_error_message(response, status).await,
+            })
+        }
+    }
+
+    /// Same as [`Self::execute`] but for endpoints that return [Bytes].
+    pub async fn execute_bytes(&self, request: reqwest::RequestBuilder) -> ApiResult<Bytes> {
+        let response = request
+            .send()
+            .await
+            .map_err(|e| ApiError::Network(e.to_string()))?;
+        let status = response.status();
+
+        if status.is_success() {
+            response
+                .bytes()
                 .await
                 .map_err(|e| ApiError::Decode(e.to_string()))
         } else {
