@@ -24,7 +24,7 @@ async fn main() -> Result<()> {
         Commands::Openapi { format, output } => generate_openapi_schema(format, output),
 
         Commands::Migrate {} => {
-            let _ = connect_and_migrate(config.database_url)
+            let _ = connect_and_migrate(&config.database_url)
                 .await
                 .wrap_err("Failed to connect to database")?;
             Ok(())

@@ -26,6 +26,11 @@ pub enum ApiError {
         /// The path that wasn't found.
         path: String,
     },
+    #[error("Flloor '{floor}' does not exist:")]
+    FloorNotFound {
+        /// The requested floor that does not exist.
+        floor: usize,
+    },
     #[error("Invalid password provided")]
     InvalidPassword,
 
@@ -72,6 +77,13 @@ impl IntoResponse for ApiError {
             ApiError::PathNotFound { path } => (
                 StatusCode::NOT_FOUND,
                 Json(ErrorResponse::new(format!("Path '{path}' does not exist"))),
+            )
+                .into_response(),
+            ApiError::FloorNotFound { floor } => (
+                StatusCode::NOT_FOUND,
+                Json(ErrorResponse::new(format!(
+                    "Floor '{floor}' does not exist"
+                ))),
             )
                 .into_response(),
             ApiError::InvalidPassword => StatusCode::UNAUTHORIZED.into_response(),

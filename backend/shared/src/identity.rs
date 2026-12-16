@@ -6,9 +6,16 @@
 use std::{fs::read_to_string, path::Path, time::SystemTime};
 
 use base64::prelude::*;
-use ed25519_dalek::pkcs8::{DecodePrivateKey, DecodePublicKey};
 // Re-export crypto types for convenience.
-pub use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::pkcs8::{DecodePrivateKey, DecodePublicKey};
+pub use ed25519_dalek::{
+    Signature,
+    Signer,
+    SigningKey,
+    Verifier,
+    VerifyingKey,
+    pkcs8::{EncodePublicKey, spki::der::pem::LineEnding},
+};
 use uuid::Uuid;
 
 use crate::eyre_prelude::*;

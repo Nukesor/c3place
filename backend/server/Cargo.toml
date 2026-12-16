@@ -15,6 +15,7 @@ release = []
 
 [dependencies]
 api-types = { workspace = true, features = ["openapi"] }
+arc-swap = "1.9.5"
 argon2 = "0.6"
 axum = { version = "0.8", features = ["http2", "multipart"] }
 c3place_db.workspace = true
@@ -47,10 +48,11 @@ name = "canvas"
 [dev-dependencies]
 axum-test = "21"
 criterion = "0.8"
-image.workspace = true
+image = { workspace = true, features = ["webp"] }
 rand = "0.10"
 reqwest.workspace = true
 rstest = "0.28"
+tempfile = "3.27"
 tokio-retry.workspace = true
 tokio-test = "0.4"
 

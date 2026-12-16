@@ -13,6 +13,7 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
         login,
         user_create,
         register_identity,
+        serve_floor,
         user_current,
         user_get,
         user_list,
@@ -30,6 +31,7 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
         (name = "users", description = "User management endpoints"),
         (name = "logins", description = "Login management endpoints"),
         (name = "meta", description = "Meta endpoints"),
+        (name = "media", description = "Rendered canvas images"),
     ),
     info(
         title = "c3place API",

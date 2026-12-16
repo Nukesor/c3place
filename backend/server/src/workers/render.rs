@@ -1,19 +1,24 @@
 #![allow(dead_code)]
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use shared::{Config, log_prelude::*};
+use axum::body::Bytes;
+use shared::{Config, eyre_prelude::*, log_prelude::*};
 use tokio::{
     sync::mpsc::Receiver,
     time::{Instant, sleep_until},
 };
 
-use crate::image::Canvas;
+use crate::{image::Canvas, state::RenderedImages};
 
 pub type Pixel = (u16, u16, u32);
 
 /// A render worker that sets pixels on the canvas, and renders the canvas every few minutes.
 pub struct Renderer {
+    /// The floor this renderer renders for.
+    floor: usize,
+    /// The floor this renderer renders for.
+    rendered_images: Arc<RenderedImages>,
     /// The canvas to draw on and render from
     canvas: Canvas,
     /// When the canvas was las rendered
@@ -25,9 +30,16 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(config: &Config, rx: Receiver<Pixel>) -> Self {
+    pub fn new(
+        config: &Config,
+        floor: usize,
+        rx: Receiver<Pixel>,
+        rendered_images: Arc<RenderedImages>,
+    ) -> Self {
         let canvas = &config.canvas;
         Self {
+            floor,
+            rendered_images,
             canvas: Canvas::new(
                 canvas.tile_size,
                 canvas.tiles_amount_x,
@@ -41,7 +53,18 @@ impl Renderer {
         }
     }
 
+    /// The entry point for the renderer worker.
     pub async fn run(&mut self) {
+        let Err(error) = self.run_internal().await;
+
+        error!(
+            "Got critical error in canvas render worker {}. Killing server:\n{error}",
+            self.floor
+        );
+        panic!("Critical error, shutting down server.")
+    }
+
+    pub async fn run_internal(&mut self) -> Result<!> {
         // Query for pixels every few milliseconds.
         let mut longest_sleep = Instant::now() + Duration::from_millis(50);
         let mut updates = Vec::new();
@@ -57,13 +80,27 @@ impl Renderer {
                 }
             }
 
+            // Render the canvas every few seconds and update writer
             if Instant::now() + Duration::from_secs(self.redraw_interval) > self.last_render {
-                // Render logic here.
+                self.full_render()?;
             }
 
             // Sleep and set the next sleep deadline.
             sleep_until(longest_sleep).await;
             longest_sleep = Instant::now() + Duration::from_millis(50);
         }
+    }
+
+    // Render the whole canvas and update the global image state.
+    pub fn full_render(&mut self) -> Result<()> {
+        let image_bytes = self.canvas.encode().wrap_err(
+            "Failed to render image. This should always work and we consider this critical.",
+        )?;
+
+        self.rendered_images
+            .as_ref()
+            .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+
+        Ok(())
     }
 }

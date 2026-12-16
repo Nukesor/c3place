@@ -10,11 +10,13 @@ use crate::state::AppState;
 
 mod frontend;
 mod health;
+mod image;
 mod login_session;
 mod user;
 
 pub use frontend::*;
 pub use health::*;
+pub use image::*;
 pub use login_session::*;
 pub use user::*;
 
@@ -47,6 +49,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/users/identity", post(register_identity))
         .route("/api/users/{id}", get(user_get))
         .route("/api/login", post(login))
+        .route("/floor/{floor}", get(serve_floor))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)

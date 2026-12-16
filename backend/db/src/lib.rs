@@ -40,7 +40,7 @@ use crate::migrations::Migrator;
 /// Create the database at the given URL if it doesn't exist,
 /// run any migrations that have not run yet, and return a connection to the
 /// database.
-pub async fn connect_and_migrate(db_url: String) -> Result<DatabaseConnection> {
+pub async fn connect_and_migrate(db_url: &str) -> Result<DatabaseConnection> {
     let db = Database::connect(db_url).await?;
 
     // Migrate

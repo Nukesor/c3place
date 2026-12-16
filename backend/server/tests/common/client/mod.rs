@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod image;
 pub mod user;
 
 use api_types::CreateUser;

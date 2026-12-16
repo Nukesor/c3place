@@ -166,6 +166,12 @@ impl Canvas {
         Ok(())
     }
 
+    /// Encode the whole canvas as a single image.
+    pub fn encode(&mut self) -> Result<Vec<u8>> {
+        self.encode_region(0, 0, self.width, self.height)
+    }
+
+    /// Encode a single chunk of the canvas as an image.
     pub fn encode_chunk(&mut self, chunk_x: usize, chunk_y: usize) -> Result<Vec<u8>> {
         if chunk_x >= self.tiles_amount_x {
             bail!("Cannot render chunk with X-index {chunk_x}, as it's out-of-grid");
@@ -178,13 +184,36 @@ impl Canvas {
         let left = chunk_x * self.tile_size;
         let top = chunk_y * self.tile_size;
 
+        self.encode_region(left, top, self.tile_size, self.tile_size)
+    }
+
+    /// Encode a rectangular region of the canvas as an image.
+    ///
+    /// `left` and `top` are the canvas coordinates of the region's top left pixel.
+    fn encode_region(
+        &mut self,
+        left: usize,
+        top: usize,
+        width: usize,
+        height: usize,
+    ) -> Result<Vec<u8>> {
+        // Since libwebp reads the pixels through a raw pointer, we must make sure that the region
+        // is actually inside the canvas.
+        if width == 0 || height == 0 || left + width > self.width || top + height > self.height {
+            bail!(
+                "The region x:{left} y:{top} with dimension {width}x{height} doesn't fit into the canvas' dimension: {}x{}",
+                self.width,
+                self.height,
+            );
+        }
+
         let mut config = WebPConfig::new().map_err(|_| eyre!("libwebp version mismatch"))?;
 
         // Lossless encode
         config.lossless = 1;
-        // Highest compression effort
+        // The compression effort
         config.quality = self.quality;
-        // Slowest but best compressed encode.
+        // The tradeoff between encoding speed and compression.
         config.method = self.method;
 
         // Validate the config
@@ -197,14 +226,15 @@ impl Canvas {
 
         // Set the picture dimensions and the colorscheme to ARGB.
         picture.use_argb = 1;
-        picture.width = self.tile_size as i32;
-        picture.height = self.tile_size as i32;
+        picture.width = width as i32;
+        picture.height = height as i32;
 
-        // Point at the chunk's top left pixel.
+        // Point at the region's top left pixel.
         // We can use a neat feature, called `stride`, which allows us to read a sub-grid of the
         // whole image based on the image width.
         //
-        // It basically scans `height` times `width` from the starting point.
+        // It basically reads `height` rows of `width` pixels from the starting point and jumps
+        // ahead by one canvas width to get to the next row.
         picture.argb = self.pixels[top * self.width + left..].as_mut_ptr();
         picture.argb_stride = self.width as i32;
 
@@ -247,5 +277,12 @@ mod test {
                     .unwrap_or_else(|_| panic!("Failed to render canvas chunk x:{x}/y:{y}"));
             }
         }
+    }
+
+    // Make sure that the whole canvas can be rendered
+    #[test]
+    pub fn render_canvas() {
+        let mut canvas = Canvas::new(128, 3, 3, 75.0, 2);
+        canvas.encode().expect("Failed to render the whole canvas");
     }
 }

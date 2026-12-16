@@ -69,7 +69,7 @@ pub struct CanvasConfig {
 
     /// The amount of canvases that should exist.
     /// E.g. 1 canvas per story.
-    pub canvas_count: usize,
+    pub floor_count: usize,
     /// The webp encoding quality
     pub quality: f32,
     /// The webp encoding method.
@@ -100,7 +100,7 @@ impl Default for CanvasConfig {
             tile_size: 128,
             tiles_amount_x: 15,
             tiles_amount_y: 10,
-            canvas_count: 2,
+            floor_count: 2,
             quality: 90.0,
             method: 4,
         }
@@ -198,7 +198,7 @@ impl Config {
         Ok(config)
     }
 
-    fn default_config() -> Result<Self> {
+    pub fn default_config() -> Result<Self> {
         Ok(Self {
             database_url: "postgres://localhost:5432/c3place".into(),
 

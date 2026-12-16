@@ -10,7 +10,7 @@ rust-version.workspace = true
 base64 = "0.23"
 color-eyre.workspace = true
 dirs = "7"
-ed25519-dalek = { version = "3.0.0", features = ["pem", "rand_core"] }
+ed25519-dalek = { version = "3", features = ["pem", "pkcs8", "rand_core"] }
 serde.workspace = true
 serde_yaml.workspace = true
 tracing.workspace = true
