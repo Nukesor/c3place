@@ -57,7 +57,11 @@ pub fn PaintedCanvas() -> Element {
 
     rsx! {
         div {
-            class: "canvas-input",
+            class: if matches!(*interaction.read(), Interaction::Dragging { .. }) {
+                "canvas-input dragging"
+            } else {
+                "canvas-input"
+            },
             onpointerdown: move |e| {
                 if e.trigger_button() != Some(MouseButton::Primary) {
                     return;

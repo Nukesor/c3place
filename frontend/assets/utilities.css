@@ -1,0 +1,17 @@
+/* Generic utilities for tweaking individual elements*/
+
+.flex {
+    display: flex;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+.gap-2 {
+    gap: 0.5em;
+}
+
+.justify-between {
+    justify-content: space-between;
+}

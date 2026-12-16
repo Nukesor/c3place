@@ -1,0 +1,35 @@
+/* Global styles, classless, basic, reusable elements */
+
+body {
+    font-family: sans-serif;
+}
+
+button,
+.button {
+    padding: 1em 1.5em;
+    color: #ff7a2b;
+    font-weight: bold;
+    background-color: white;
+    border: 0;
+    border-radius: 5px;
+    &:hover {
+        background-color: #fff8e2;
+    }
+}
+
+a.button {
+    text-decoration: none;
+    text-wrap-mode: nowrap;
+}
+
+input {
+    padding: 0.5em;
+}
+
+.panel {
+    background-color: #ff7a2b;
+    border-radius: 1em;
+    border: 4px solid #ffa74a;
+    padding: 1em;
+    color: #fdfdfd;
+}

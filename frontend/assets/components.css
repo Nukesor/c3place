@@ -1,13 +1,13 @@
-/* Global styles */
-
-body {
-    font-family: sans-serif;
-}
+/* Specifically styled UI elements that are only used in one place */
 
 .canvas-input {
     position: fixed;
     inset: 0;
     cursor: grab;
+
+    &.dragging {
+        cursor: grabbing;
+    }
 
     canvas {
         position: absolute;
@@ -24,8 +24,10 @@ Buttons, header, etc.*/
 .ui-overlay {
     z-index: 1;
     position: absolute;
-    background-color: #908be0;
-    border-radius: 5px;
-    border: 4px solid #708bd0;
-    padding: 0.5em;
+    inset: 0.5em;
+    pointer-events: none;
+
+    & .panel {
+        pointer-events: auto;
+    }
 }

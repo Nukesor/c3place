@@ -54,7 +54,9 @@ pub fn App() -> Element {
     });
 
     rsx! {
-        document::Stylesheet { href: asset!("/assets/main.css") }
+        document::Stylesheet { href: asset!("/assets/base.css") }
+        document::Stylesheet { href: asset!("/assets/utilities.css") }
+        document::Stylesheet { href: asset!("/assets/components.css") }
         Router::<Route> {}
     }
 }

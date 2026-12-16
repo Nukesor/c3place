@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{app::Route, logic::api_client::get_authed_api_client, state::auth::AuthState};
+use crate::{logic::api_client::get_authed_api_client, state::auth::AuthState};
 
 /// Allow users to log in
 #[component]
@@ -40,16 +40,12 @@ pub fn Login() -> Element {
     };
 
     rsx! {
-        h1 {
-            Link { to: Route::Home {}, "c3place" }
-        }
-        p { "A collaborative canvas for the Chaos Communication Congress" }
-
+        div {class: "panel",
         if auth_state.is_logged_in() {
             p { "You are logged in." }
             button { onclick: move |_| auth_state.logout(), "Logout" }
         } else {
-            form { onsubmit: on_submit,
+            form { class: "flex flex-col gap-2", onsubmit: on_submit,
                 label { r#for: "identifier", "Username or Email" }
                 input {
                     r#type: "text",
@@ -71,6 +67,7 @@ pub fn Login() -> Element {
             if let Some(err) = error_message.read().as_ref() {
                 p { "{err}" }
             }
+        }
         }
     }
 }
