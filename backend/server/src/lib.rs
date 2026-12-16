@@ -40,11 +40,16 @@ pub(crate) mod route_prelude {
 pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> Result<()> {
     // Create a new mpsc channel for the pixel bulker, which bulks updates of pixels for sending
     // them to clients.
-    let (bulker_sender, _bulker_receiver) = mpsc::channel(10000);
+    let (bulker_sender, bulker_receiver) = mpsc::channel(10000);
 
     // The receivers for the mpsc channels that will go to the [`Renderer`] workers.
     let mut render_receivers = Vec::new();
     let app_state = init_app_state(&config, &mut render_receivers, bulker_sender).await?;
+
+    // Start the workers
+    init_workers(&config, &app_state, bulker_receiver, render_receivers)
+        .await
+        .wrap_err("Failed to start workers")?;
 
     let router = routes::create_router(app_state);
 

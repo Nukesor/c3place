@@ -6,7 +6,7 @@ use axum::body::Bytes;
 use shared::{Config, eyre_prelude::*, log_prelude::*};
 use tokio::{
     sync::mpsc::Receiver,
-    time::{Instant, sleep_until},
+    time::{Instant, sleep_until, timeout_at},
 };
 
 use crate::{image::Canvas, state::RenderedImages};
@@ -68,9 +68,13 @@ impl Renderer {
         // Query for pixels every few milliseconds.
         let mut longest_sleep = Instant::now() + Duration::from_millis(50);
         let mut updates = Vec::new();
+        let redraw_interval = Duration::from_secs(self.redraw_interval);
         loop {
-            // Bulk get the items from the receiver
-            self.receiver.recv_many(&mut updates, 5000).await;
+            // Bulk get the items from the receiver.
+            // For the case that no new pixels are set for a long time, stop waiting if the next
+            // redraw is due, so that updated render always shows.
+            let next_render = self.last_render + redraw_interval;
+            let _ = timeout_at(next_render, self.receiver.recv_many(&mut updates, 5000)).await;
             for pixel in updates.drain(..) {
                 if let Err(error) =
                     self.canvas
@@ -81,8 +85,9 @@ impl Renderer {
             }
 
             // Render the canvas every few seconds and update writer
-            if Instant::now() + Duration::from_secs(self.redraw_interval) > self.last_render {
+            if self.last_render.elapsed() >= redraw_interval {
                 self.full_render()?;
+                self.last_render = Instant::now();
             }
 
             // Sleep and set the next sleep deadline.
