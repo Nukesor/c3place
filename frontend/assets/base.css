@@ -8,10 +8,10 @@ button,
 .button {
     padding: 1em 1.5em;
     color: #ff7a2b;
+    border: 4px solid #ff7a2b;
     font-weight: bold;
     background-color: white;
-    border: 0;
-    border-radius: 5px;
+    border-radius: 0.75em;
     &:hover {
         background-color: #fff8e2;
     }

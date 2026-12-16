@@ -5,9 +5,12 @@ use dioxus::{
     web::WebEventExt,
 };
 use wasm_bindgen::JsCast;
-use web_sys::{Blob, BlobPropertyBag};
+use web_sys::{Blob, BlobPropertyBag, ImageBitmap};
 
-use crate::logic::api_client::api_call;
+use crate::{
+    logic::api_client::api_call,
+    state::pointer_state::{DragState, PaintState, PointerState},
+};
 
 const MIN_SCALE: f64 = 0.1;
 const MAX_SCALE: f64 = 40.0;
@@ -18,21 +21,16 @@ struct CanvasTransform {
     scale: f64,
 }
 
-enum Interaction {
-    Dragging { start: ClientPoint },
-    None,
-}
-
 /// Shows pixels painted by users
 #[component]
 pub fn PaintedCanvas() -> Element {
-    let mut canvas = use_signal(|| None::<web_sys::Element>);
+    let mut canvas = use_signal(|| None::<web_sys::HtmlCanvasElement>);
     let mut canvas_input = use_signal(|| None::<web_sys::Element>);
     let mut canvas_transform = use_signal(|| CanvasTransform {
         translate: ClientPoint::zero(),
         scale: 1.0,
     });
-    let mut interaction = use_signal(|| Interaction::None);
+    let mut pointer = use_context::<PointerState>();
 
     let image: Resource<anyhow::Result<_>> = use_resource(|| async move {
         let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
@@ -57,91 +55,191 @@ pub fn PaintedCanvas() -> Element {
         Ok(bitmap)
     });
 
-    use_effect(move || {
-        let Some(canvas) = canvas() else {
-            return;
-        };
-
-        let image = image.read();
-        let image = match &*image {
-            Some(Ok(image)) => image,
-            Some(Err(e)) => {
-                tracing::error!("{e:?}");
-                return;
-            }
-            None => {
-                return;
-            }
-        };
-
-        let canvas = canvas.dyn_into::<web_sys::HtmlCanvasElement>().unwrap();
-        canvas.set_width(image.width());
-        canvas.set_height(image.height());
-
-        let context = canvas
-            .get_context("2d")
-            .unwrap()
-            .unwrap()
-            .dyn_into::<web_sys::CanvasRenderingContext2d>()
-            .unwrap();
-
-        context
-            .draw_image_with_image_bitmap(image, 0.0, 0.0)
-            .unwrap();
-    });
+    use_effect(move || set_canvas_image(canvas, image));
 
     rsx! {
         div {
-            class: if matches!(*interaction.read(), Interaction::Dragging { .. }) { "canvas-input dragging" } else { "canvas-input" },
+            class: if pointer.is_painting() { "painting" } else if pointer.is_dragging() { "dragging" },
+            class: "canvas-input",
             onpointerdown: move |e| {
-                if e.trigger_button() != Some(MouseButton::Primary) {
-                    return;
-                }
-
-                let pointer_id = e.as_web_event().pointer_id();
-                if let Some(element) = canvas_input() {
-                    element.set_pointer_capture(pointer_id).unwrap();
-                }
-
-                interaction
-                    .set(Interaction::Dragging {
-                        start: (e.client_coordinates() - canvas_transform.read().translate)
-                            .to_point(),
-                    });
+                onpointerdown(e, &canvas_transform.read(), pointer, &canvas_input.read());
             },
             onpointermove: move |e| {
-                let client_coordinates = e.client_coordinates();
-                let Interaction::Dragging { start } = &*interaction.read() else {
-                    return;
-                };
-
-                let mut xform = canvas_transform.write();
-                xform.translate.x = client_coordinates.x - start.x;
-                xform.translate.y = client_coordinates.y - start.y;
+                onpointermove(e, canvas_transform, pointer);
             },
             onpointerup: move |e| {
-                interaction.set(Interaction::None);
-
-                let pointer_id = e.as_web_event().pointer_id();
-                if let Some(element) = canvas_input() {
-                    element.set_pointer_capture(pointer_id).unwrap();
-                }
+                onpointerup(e, pointer, &canvas_input.read(), canvas, &canvas_transform.read());
             },
-            onpointercancel: move |_| { interaction.set(Interaction::None) },
+            onpointercancel: move |_| { pointer.drag.set(DragState::NotDragging) },
             onwheel: move |e| { onwheel(e, &mut canvas_transform.write()) },
 
             onmounted: move |el| canvas_input.set(Some(el.data().as_web_event())),
 
-            canvas {
+            div {
+                class: "canvas-transform",
                 style: format!(
                     "transform: translate({x}px, {y}px) scale({scale});",
                     x = canvas_transform.read().translate.x,
                     y = canvas_transform.read().translate.y,
                     scale = canvas_transform.read().scale,
                 ),
-                onmounted: move |el| canvas.set(Some(el.data().as_web_event())),
+                canvas {
+                    onmounted: move |el| {
+                        let converted = el
+                            .data()
+                            .as_web_event()
+                            .dyn_into::<web_sys::HtmlCanvasElement>()
+                            .unwrap();
+                        canvas.set(Some(converted))
+                    },
+                }
+                if let PaintState::Painting { hover_position: Some(hover_position) } = &*pointer
+                    .painting
+                    .read()
+                {
+                    div {
+                        class: "pixel-preview",
+                        style: pixel_preview_style(*hover_position, &canvas_transform.read()),
+                    }
+                }
             }
+
         }
+    }
+}
+
+fn set_canvas_image(
+    canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
+    image: Resource<anyhow::Result<ImageBitmap>>,
+) {
+    let Some(canvas) = canvas() else {
+        return;
+    };
+    let image = image.read();
+    let image = match &*image {
+        Some(Ok(image)) => image,
+        Some(Err(e)) => {
+            tracing::error!("{e:?}");
+            return;
+        }
+        None => {
+            return;
+        }
+    };
+    canvas.set_width(image.width());
+    canvas.set_height(image.height());
+    let context = canvas
+        .get_context("2d")
+        .unwrap()
+        .unwrap()
+        .dyn_into::<web_sys::CanvasRenderingContext2d>()
+        .unwrap();
+    context
+        .draw_image_with_image_bitmap(image, 0.0, 0.0)
+        .unwrap();
+}
+
+fn set_canvas_pixel(
+    canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
+    client_point: ClientPoint,
+    xform: &CanvasTransform,
+) {
+    let Some(canvas) = canvas() else {
+        return;
+    };
+
+    let canvas_point = client_point_to_canvas_point(client_point, xform);
+
+    let context = canvas
+        .get_context("2d")
+        .unwrap()
+        .unwrap()
+        .dyn_into::<web_sys::CanvasRenderingContext2d>()
+        .unwrap();
+
+    context.set_fill_style_str("black");
+    context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
+}
+
+fn pixel_preview_style(hover_position: ClientPoint, xform: &CanvasTransform) -> String {
+    let canvas_point = client_point_to_canvas_point(hover_position, xform);
+    format!(
+        "left: {x}px; top: {y}px",
+        x = canvas_point.x,
+        y = canvas_point.y
+    )
+}
+
+fn client_point_to_canvas_point(
+    mut client_point: ClientPoint,
+    xform: &CanvasTransform,
+) -> ClientPoint {
+    client_point -= xform.translate.to_vector();
+    client_point *= 1.0 / xform.scale;
+    client_point.floor()
+}
+
+fn onpointermove(
+    e: Event<PointerData>,
+    mut xform: Signal<CanvasTransform>,
+    mut pointer: PointerState,
+) {
+    let client_coordinates = e.client_coordinates();
+    let drag = *pointer.drag.read();
+    if let DragState::Dragging { start, .. } = drag {
+        let mut xform = xform.write();
+        xform.translate.x = client_coordinates.x - start.x;
+        xform.translate.y = client_coordinates.y - start.y;
+        pointer.drag.set(DragState::Dragging { start, moved: true });
+    };
+    if pointer.is_painting() {
+        pointer.painting.set(PaintState::Painting {
+            hover_position: Some(client_coordinates),
+        });
+    };
+}
+
+fn onpointerdown(
+    e: Event<PointerData>,
+    canvas_transform: &CanvasTransform,
+    mut pointer: PointerState,
+    canvas_input: &Option<web_sys::Element>,
+) {
+    if e.trigger_button() != Some(MouseButton::Primary) {
+        return;
+    }
+
+    let pointer_id = e.as_web_event().pointer_id();
+    if let Some(element) = canvas_input {
+        element.set_pointer_capture(pointer_id).unwrap();
+    }
+
+    pointer.drag.set(DragState::Dragging {
+        start: (e.client_coordinates() - canvas_transform.translate).to_point(),
+        moved: false,
+    });
+}
+
+fn onpointerup(
+    e: Event<PointerData>,
+    mut pointer: PointerState,
+    canvas_input: &Option<web_sys::Element>,
+    canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
+    xform: &CanvasTransform,
+) {
+    let pointer_id = e.as_web_event().pointer_id();
+    if let Some(element) = canvas_input {
+        element.set_pointer_capture(pointer_id).unwrap();
+    }
+    let previous_drag_state = pointer.drag.replace(DragState::NotDragging);
+
+    if matches!(
+        previous_drag_state,
+        DragState::Dragging { moved: false, .. }
+    ) && pointer.is_painting()
+    {
+        set_canvas_pixel(canvas, e.client_coordinates(), xform);
+        pointer.painting.set(PaintState::NotPainting);
     }
 }
 

@@ -8,13 +8,13 @@ pub fn AuthButton() -> Element {
     let mut auth_state = use_context::<AuthState>();
 
     rsx! {
-        div { class: "panel",
-            if auth_state.is_logged_in() {
+        if auth_state.is_logged_in() {
+            div { class: "panel",
                 p { "You are logged in." }
                 button { onclick: move |_| auth_state.logout(), "Logout" }
-            } else {
-                Link { class: "button", to: Route::Login {}, "Log in" }
             }
+        } else {
+            Link { class: "button", to: Route::Login {}, "Log in" }
         }
     }
 }
