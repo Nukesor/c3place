@@ -235,6 +235,7 @@ dependencies = [
 name = "c3place-frontend"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "api-client",
  "dioxus",
  "gloo-storage",

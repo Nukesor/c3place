@@ -1,5 +1,6 @@
 pub mod auth;
 mod error;
+mod image;
 pub mod user;
 
 pub use api_types as types;

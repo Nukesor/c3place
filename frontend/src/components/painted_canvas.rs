@@ -1,10 +1,13 @@
+use anyhow::anyhow;
 use dioxus::{
     html::{geometry::ClientPoint, input_data::MouseButton},
     prelude::*,
     web::WebEventExt,
 };
 use wasm_bindgen::JsCast;
-use web_sys::CanvasRenderingContext2d;
+use web_sys::{Blob, BlobPropertyBag};
+
+use crate::logic::api_client::api_call;
 
 const MIN_SCALE: f64 = 0.1;
 const MAX_SCALE: f64 = 40.0;
@@ -31,12 +34,49 @@ pub fn PaintedCanvas() -> Element {
     });
     let mut interaction = use_signal(|| Interaction::None);
 
+    let image: Resource<anyhow::Result<_>> = use_resource(|| async move {
+        let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
+
+        let parts = js_sys::Array::new();
+        let bytes = js_sys::Uint8Array::new_from_slice(&bytes);
+        parts.push(bytes.as_ref());
+
+        let options = BlobPropertyBag::new();
+        options.set_type("image/webp");
+        let blob = Blob::new_with_u8_array_sequence_and_options(parts.as_ref(), &options)
+            .map_err(|e| anyhow!("Failed to create blob: {e:?}"))?;
+
+        let bitmap = web_sys::window()
+            .unwrap()
+            .create_image_bitmap_with_blob(&blob)
+            .map_err(|e| anyhow!("Failed to create image bitmap from blob: {e:?}"))?
+            .await
+            .map_err(|e| anyhow!("Failed to await: {e:?}"))?
+            .unchecked_into::<web_sys::ImageBitmap>();
+
+        Ok(bitmap)
+    });
+
     use_effect(move || {
         let Some(canvas) = canvas() else {
             return;
         };
 
+        let image = image.read();
+        let image = match &*image {
+            Some(Ok(image)) => image,
+            Some(Err(e)) => {
+                tracing::error!("{e:?}");
+                return;
+            }
+            None => {
+                return;
+            }
+        };
+
         let canvas = canvas.dyn_into::<web_sys::HtmlCanvasElement>().unwrap();
+        canvas.set_width(image.width());
+        canvas.set_height(image.height());
 
         let context = canvas
             .get_context("2d")
@@ -45,14 +85,9 @@ pub fn PaintedCanvas() -> Element {
             .dyn_into::<web_sys::CanvasRenderingContext2d>()
             .unwrap();
 
-        for x in 0..40 {
-            for y in 0..20 {
-                draw_smiley(
-                    &context,
-                    ClientPoint::new((x * 50).into(), (y * 100).into()),
-                );
-            }
-        }
+        context
+            .draw_image_with_image_bitmap(image, 0.0, 0.0)
+            .unwrap();
     });
 
     rsx! {
@@ -102,8 +137,6 @@ pub fn PaintedCanvas() -> Element {
             onmounted: move |el| canvas_input.set(Some(el.data().as_web_event())),
 
             canvas {
-                width: "2000",
-                height: "2000",
                 style: format!(
                     "transform: translate({x}px, {y}px) scale({scale});",
                     x = canvas_transform.read().translate.x,
@@ -130,56 +163,7 @@ fn onwheel(e: Event<WheelData>, xform: &mut CanvasTransform) {
     let coords = e.client_coordinates();
     let offset = (coords - xform.translate) * (1.0 - scale_factor);
 
-    xform.translate = xform.translate + offset;
+    xform.translate += offset;
 
     xform.scale *= scale_factor;
-}
-
-fn draw_smiley(context: &CanvasRenderingContext2d, offset: ClientPoint) {
-    context.begin_path();
-
-    context
-        .arc(
-            offset.x + 75.0,
-            offset.y + 75.0,
-            50.0,
-            0.0,
-            std::f64::consts::PI * 2.0,
-        )
-        .unwrap();
-
-    context.move_to(offset.x + 110.0, offset.y + 75.0);
-    context
-        .arc(
-            offset.x + 75.0,
-            offset.y + 75.0,
-            35.0,
-            0.0,
-            std::f64::consts::PI,
-        )
-        .unwrap();
-
-    context.move_to(offset.x + 65.0, offset.y + 65.0);
-    context
-        .arc(
-            offset.x + 60.0,
-            offset.y + 65.0,
-            5.0,
-            0.0,
-            std::f64::consts::PI * 2.0,
-        )
-        .unwrap();
-
-    context.move_to(offset.x + 95.0, offset.y + 65.0);
-    context
-        .arc(
-            offset.x + 90.0,
-            offset.y + 65.0,
-            5.0,
-            0.0,
-            std::f64::consts::PI * 2.0,
-        )
-        .unwrap();
-
-    context.stroke();
 }

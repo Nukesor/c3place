@@ -49,7 +49,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/users/identity", post(register_identity))
         .route("/api/users/{id}", get(user_get))
         .route("/api/login", post(login))
-        .route("/floor/{floor}", get(serve_floor))
+        .route("/api/floor/{floor}", get(serve_floor))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)
