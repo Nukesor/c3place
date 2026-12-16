@@ -20,7 +20,7 @@ pub struct Renderer {
     /// The floor this renderer renders for.
     rendered_images: Arc<RenderedImages>,
     /// The canvas to draw on and render from
-    canvas: Canvas,
+    pub canvas: Canvas,
     /// When the canvas was las rendered
     last_render: Instant,
     /// The mpsc receiver for pixels that were set by users..

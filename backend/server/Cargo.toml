@@ -37,6 +37,9 @@ utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid"] }
 #utoipa-swagger-ui = { version = "9.0", features = ["axum"] }
 uuid.workspace = true
 
+# Only used for testing for now
+image = { workspace = true, features = ["webp"] }
+
 [[bin]]
 name = "seed"
 path = "src/bin/seed.rs"
@@ -48,7 +51,6 @@ name = "canvas"
 [dev-dependencies]
 axum-test = "21"
 criterion = "0.8"
-image = { workspace = true, features = ["webp"] }
 rand = "0.10"
 reqwest.workspace = true
 rstest = "0.28"
