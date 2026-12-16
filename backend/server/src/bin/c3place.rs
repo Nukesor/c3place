@@ -11,7 +11,7 @@ use sea_orm::{ActiveValue, Database};
 use shared::{config::Config, eyre_prelude::*, tracing::install_tracing};
 
 /// Entry point for the server binary.
-#[tokio::main]
+#[tokio::main(flavor = "multi_thread", worker_threads = 16)]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
 

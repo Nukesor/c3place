@@ -1,6 +1,7 @@
 use c3place::image::Canvas;
 use criterion::{Criterion, criterion_group, criterion_main};
 use image::ImageFormat;
+use shared::config::CanvasConfig;
 
 const TEST_IMAGE: &[u8] = include_bytes!("test.png");
 
@@ -19,20 +20,46 @@ fn test_image_pixels() -> Vec<u32> {
         .collect()
 }
 
-/// Used to benchmark the encode of a single tile on the canvas with custom quality/method
-/// parameters.
+/// Create a canvas with the given amount of tiles, where every tile is filled with the test image.
+fn test_canvas(tiles_amount_x: usize, tiles_amount_y: usize) -> Canvas {
+    // Use the default [`CanvasConfig`] encoding parameters.
+    let config = CanvasConfig::default();
+    let mut canvas = Canvas::new(
+        config.tile_size,
+        tiles_amount_x,
+        tiles_amount_y,
+        config.quality,
+        config.method,
+    );
+
+    let pixels = test_image_pixels();
+    for x in 0..tiles_amount_x {
+        for y in 0..tiles_amount_y {
+            canvas.load_tile(x, y, pixels.clone()).unwrap();
+        }
+    }
+
+    canvas
+}
+
+/// Benchmark the encode of a single tile on the canvas.
 ///
 /// We use a beautiful test image to test against some somewhat realistic data.
 fn encode_tile(c: &mut Criterion) {
-    let quality = 90.0;
-    let method = 4;
-    let mut canvas = Canvas::new(128, 3, 3, quality, method);
-    canvas.load_tile(0, 0, test_image_pixels()).unwrap();
+    let mut canvas = test_canvas(3, 3);
 
     c.bench_function("encode_tile", |b| {
         b.iter(|| canvas.encode_chunk(0, 0).unwrap())
     });
 }
 
-criterion_group!(benches, encode_tile);
+/// Benchmark the encode of a whole canvas as a single image.
+fn encode_canvas(c: &mut Criterion) {
+    let config = CanvasConfig::default();
+    let mut canvas = test_canvas(config.tiles_amount_x, config.tiles_amount_y);
+
+    c.bench_function("encode_canvas", |b| b.iter(|| canvas.encode().unwrap()));
+}
+
+criterion_group!(benches, encode_tile, encode_canvas);
 criterion_main!(benches);
