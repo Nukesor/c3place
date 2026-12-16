@@ -1,6 +1,14 @@
 use std::{fs, path::PathBuf};
 
-use api_types::{CreateUser, UpdateUserProfile, User};
+use api_types::{
+    ChangePassword,
+    CreateGroup,
+    CreateGroupSession,
+    Group,
+    GroupSession,
+    RegisterIdentity,
+    UpdateGroupProfile,
+};
 use color_eyre::eyre::Context;
 use utoipa::OpenApi;
 
@@ -9,27 +17,32 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        group_change_password,
+        group_create,
+        group_current,
+        group_get,
+        group_list,
+        group_update_profile,
         health,
         login,
-        user_create,
         register_identity,
         serve_floor,
-        user_current,
-        user_get,
-        user_list,
-        user_update_profile,
     ),
     components(
         schemas(
-            CreateUser,
+            ChangePassword,
+            CreateGroup,
+            CreateGroupSession,
             ErrorResponse,
-            UpdateUserProfile,
-            User,
+            Group,
+            GroupSession,
+            RegisterIdentity,
+            UpdateGroupProfile,
         )
     ),
     tags(
-        (name = "users", description = "User management endpoints"),
-        (name = "logins", description = "Login management endpoints"),
+        (name = "groups", description = "Group management endpoints"),
+        (name = "identities", description = "Identity registration endpoints"),
         (name = "meta", description = "Meta endpoints"),
         (name = "media", description = "Rendered canvas images"),
     ),

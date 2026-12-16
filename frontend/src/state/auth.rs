@@ -5,18 +5,18 @@ use uuid::Uuid;
 /// Reactive auth state shared across all components.
 ///
 /// This state is supposed to be provided at the root via [`use_context_provider`] and consumed with
-/// [`use_context`], which ensures that other subscribed components re-render when the user logs in
+/// [`use_context`], which ensures that other subscribed components re-render when the group logs in
 /// or out.
 #[derive(Clone, Copy)]
 pub struct AuthState {
     pub logged_in: Signal<bool>,
-    /// The authenticated user's ID. Set during session validation at startup
+    /// The authenticated group's ID. Set during session validation at startup
     /// and on login.
-    pub user_id: Signal<Option<Uuid>>,
+    pub group_id: Signal<Option<Uuid>>,
 }
 
 impl AuthState {
-    const TOKEN_KEY: &str = "c3place_auth_token";
+    const TOKEN_KEY: &str = "c3place_identity";
 
     /// Retrieve the bearer token from localStorage.
     pub fn get_token() -> Option<String> {
@@ -38,7 +38,7 @@ impl AuthState {
     pub fn logout(&mut self) {
         // Remove the bearer token from localStorage.
         LocalStorage::delete(Self::TOKEN_KEY);
-        self.user_id.set(None);
+        self.group_id.set(None);
         self.logged_in.set(false);
     }
 

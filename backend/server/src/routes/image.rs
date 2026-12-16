@@ -7,7 +7,7 @@ use crate::{route_prelude::*, state::RenderedImages};
 /// Server the image for a specific floor
 #[utoipa::path(
     get,
-    path = "/floor/{floor}",
+    path = "/api/floor/{floor}",
     tag = "media",
     responses(
         (status = 200, description = "Image successfully returned", headers(

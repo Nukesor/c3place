@@ -3,7 +3,7 @@ use sea_orm::entity::prelude::*;
 use crate::{models::login_session, storage_prelude::*};
 
 impl DbClient {
-    /// Create a new login session for a given user.
+    /// Create a new login session for a given group.
     pub async fn create_login_session(
         &self,
         login_session: login_session::ActiveModel,

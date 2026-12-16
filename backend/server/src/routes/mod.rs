@@ -9,16 +9,18 @@ use tower_http::cors::{Any, CorsLayer};
 use crate::state::AppState;
 
 mod frontend;
+mod group;
+mod group_session;
 mod health;
+mod identity;
 mod image;
-mod login_session;
-mod user;
 
 pub use frontend::*;
+pub use group::*;
+pub use group_session::*;
 pub use health::*;
+pub use identity::*;
 pub use image::*;
-pub use login_session::*;
-pub use user::*;
 
 /// Static files that may be used by various routes.
 pub static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static/files");
@@ -39,16 +41,16 @@ pub fn create_router(app_state: AppState) -> Router {
     router = router.layer(cors_layer);
 
     router
-        .route("/api/users", post(user_create))
-        .route("/api/users", get(user_list))
+        .route("/api/groups", post(group_create))
+        .route("/api/groups", get(group_list))
         .route(
-            "/api/users/me",
-            get(user_current).patch(user_update_profile),
+            "/api/groups/me",
+            get(group_current).patch(group_update_profile),
         )
-        .route("/api/users/me/password", post(user_change_password))
-        .route("/api/users/identity", post(register_identity))
-        .route("/api/users/{id}", get(user_get))
-        .route("/api/login", post(login))
+        .route("/api/identity", post(register_identity))
+        .route("/api/groups/password", post(group_change_password))
+        .route("/api/groups/{id}", get(group_get))
+        .route("/api/group/login", post(login))
         .route("/api/floor/{floor}", get(serve_floor))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))

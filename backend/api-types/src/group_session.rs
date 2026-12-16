@@ -2,10 +2,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Payload used to create a new login_session.
+/// Payload used to log in as a group.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct CreateLoginSession {
+pub struct CreateGroupSession {
     pub identifier: String,
     pub password: String,
 }
@@ -13,7 +13,7 @@ pub struct CreateLoginSession {
 /// Payload that's returned on login or when inspecting sessions.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct LoginSession {
+pub struct GroupSession {
     pub id: Uuid,
     pub last_used: DateTime<Utc>,
 }

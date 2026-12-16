@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::{app::Route, state::auth::AuthState};
 
-/// Either shows that the user is logged in, or shows a link to the login page.
+/// Either shows that a group is logged in, or shows a link to the login page.
 #[component]
 pub fn AuthButton() -> Element {
     let mut auth_state = use_context::<AuthState>();

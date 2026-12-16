@@ -1,7 +1,8 @@
 pub mod auth;
 mod error;
+pub mod group;
+pub mod identity;
 mod image;
-pub mod user;
 
 pub use api_types as types;
 use bytes::Bytes;

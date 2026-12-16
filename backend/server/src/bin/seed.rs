@@ -1,6 +1,6 @@
 //! Database seeding binary
 //!
-//! Seeds the database with a test user.
+//! Seeds the database with a test group and identity.
 
 use c3place::password::hash_password;
 use c3place_db::{DbClient, models};
@@ -33,9 +33,9 @@ async fn main() -> Result<()> {
     seed(config).await
 }
 
-/// Seed the database with a test user.
+/// Seed the database with a test group and an identity that belongs to it.
 async fn seed(config: Config) -> Result<()> {
-    info!("Initializing DbClient for user creation");
+    info!("Initializing DbClient for group creation");
     let db_client = DbClient::from_url(&config.database_url).await?;
 
     let Some(signing_key_path) = config.signing_key else {
@@ -43,32 +43,32 @@ async fn seed(config: Config) -> Result<()> {
     };
     let signer = read_signing_key(&signing_key_path)?;
 
-    match db_client.get_user_by_username("admin").await {
-        Ok(user) => {
-            info!("Seed user 'admin' already exists (id={})", user.id);
+    match db_client.get_group_by_name("test").await {
+        Ok(group) => {
+            info!("Seed group 'test' already exists (id={})", group.id);
         }
         Err(_) => {
-            info!("Creating seed user 'admin'");
-            let user_insert = models::user::ActiveModel {
-                username: ActiveValue::Set("admin".into()),
-                is_admin: ActiveValue::Set(true),
+            info!("Creating seed group 'test'");
+            let group_insert = models::group::ActiveModel {
+                name: ActiveValue::Set("test".into()),
                 password_hash: ActiveValue::Set(hash_password("hunter2").unwrap()),
                 ..Default::default()
             };
 
-            let user = db_client.create_user(user_insert).await?;
+            let group = db_client.create_group(group_insert).await?;
 
-            // Create an identity for the admin
+            // Create an identity that belongs to the test group
             let (identity, _signature) =
                 create_identity(&signer).expect("Failed to create signature");
             let identity = models::identity::ActiveModel {
                 id: ActiveValue::Set(identity),
-                user_id: ActiveValue::Set(user.id),
+                group_id: ActiveValue::Set(Some(group.id)),
+                ..Default::default()
             };
             let _identity = db_client
                 .create_identity(identity)
                 .await
-                .expect("Failed to create identity for db user");
+                .expect("Failed to create identity for test group");
         }
     };
     db_client.commit().await?;

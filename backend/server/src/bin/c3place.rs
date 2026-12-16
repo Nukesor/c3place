@@ -29,24 +29,19 @@ async fn main() -> Result<()> {
                 .wrap_err("Failed to connect to database")?;
             Ok(())
         }
-        Commands::CreateUser {
-            username,
-            password,
-            admin,
-        } => {
+        Commands::CreateGroup { name, password } => {
             let db = Database::connect(&config.database_url)
                 .await
                 .wrap_err("Failed to connect to database")?;
             let client = DbClient::from_db(&db).await?;
 
-            let user = models::user::ActiveModel {
-                username: ActiveValue::Set(username),
+            let group = models::group::ActiveModel {
+                name: ActiveValue::Set(name),
                 password_hash: ActiveValue::Set(hash_password(&password).unwrap()),
-                is_admin: ActiveValue::Set(admin),
                 ..Default::default()
             };
 
-            client.create_user(user).await?;
+            client.create_group(group).await?;
             client.commit().await?;
 
             Ok(())
