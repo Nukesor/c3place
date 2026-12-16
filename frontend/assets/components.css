@@ -9,13 +9,27 @@
         cursor: grabbing;
     }
 
-    canvas {
-        position: absolute;
-        top: 0;
-        left: 0;
-        image-rendering: pixelated;
+    &.painting {
+        cursor: crosshair;
+    }
+
+    .canvas-transform {
         transform-origin: 0 0;
-        will-change: transform;
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            image-rendering: pixelated;
+            will-change: transform;
+        }
+
+        .pixel-preview {
+            width: 1px;
+            height: 1px;
+            position: fixed;
+            background-color: black;
+        }
     }
 }
 
@@ -27,7 +41,9 @@ Buttons, header, etc.*/
     inset: 0.5em;
     pointer-events: none;
 
-    & .panel {
+    & .panel,
+    & button,
+    & a {
         pointer-events: auto;
     }
 }

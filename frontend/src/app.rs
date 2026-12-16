@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use crate::{
     logic::api_client::get_authed_api_client,
     pages::{home::Home, login::Login},
-    state::auth::AuthState,
+    state::{auth::AuthState, pointer_state::PointerState},
 };
 
 /// All routes in the application.
@@ -33,6 +33,8 @@ pub fn App() -> Element {
         logged_in: Signal::new(AuthState::get_token().is_some()),
         group_id: Signal::new(None),
     });
+
+    use_context_provider(PointerState::new);
 
     // Validate the stored session token on startup to detect expired sessions.
     // If the token is rejected by the server (401), clear local auth state.
