@@ -68,6 +68,7 @@ build-release:
     frontend_target_dir="$($frontend_just target-dir)"
     rm -rf ./server/static/frontend
     mkdir -p ./server/static/frontend
+    touch ./server/static/frontend/.gitkeep
     cp -r \
         "$frontend_target_dir"/dx/c3place-frontend/release/web/public/* \
         ./server/static/frontend/
