@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
 use c3place_db::connect_and_migrate;
 use color_eyre::Result;
@@ -62,9 +62,13 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
         .wrap_err("Failed to bind to TCP address")?;
     info!("Listening on {addr}");
 
-    axum::serve(listener, router)
-        .await
-        .wrap_err("Serving axum failed")
+    // The websocket routes need the address of the connecting client.
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .wrap_err("Serving axum failed")
 }
 
 pub async fn init_app_state(

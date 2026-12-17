@@ -24,6 +24,36 @@ struct WebSocketContext {
     pixel_sender: PixelSenders,
 }
 
+async fn send_error(
+    ctx: &mut WebSocketContext,
+    error: impl ToString,
+    source_error: impl ToString,
+) -> ControlFlow<(), ()> {
+    // In case we got invalid json, send an error.
+    let response = SetPixelResponse::Error {
+        message: error.to_string(),
+        source_error: source_error.to_string(),
+    };
+    let response_json =
+        serde_json::to_string(&response).expect("Websocket responses should always be valid");
+
+    // If the error message cannot be sent, throw an error.
+    if let Err(err) = ctx
+        .socket
+        .send(Message::Text(response_json.clone().into()))
+        .await
+    {
+        debug!(
+            "Failed to send error message to client {}:\nerror: {err}\npayload:{response_json}",
+            ctx.addr
+        );
+
+        return ControlFlow::Break(());
+    }
+
+    ControlFlow::Continue(())
+}
+
 /// The handler for the websocket initialization HTTP request.
 ///
 /// After this completes, the actual switching from HTTP to websocket protocol will occur.
@@ -147,36 +177,6 @@ async fn process_request(
 
     if let Err(error) = ctx.pixel_sender.set_pixel(floor, x, y, color).await {
         send_error(ctx, "Failed to set pixel", error).await?
-    }
-
-    ControlFlow::Continue(())
-}
-
-async fn send_error(
-    ctx: &mut WebSocketContext,
-    error: impl ToString,
-    source_error: impl ToString,
-) -> ControlFlow<(), ()> {
-    // In case we got invalid json, send an error.
-    let response = SetPixelResponse::Error {
-        message: error.to_string(),
-        source_error: source_error.to_string(),
-    };
-    let response_json =
-        serde_json::to_string(&response).expect("Websocket responses should always be valid");
-
-    // If the error message cannot be sent, throw an error.
-    if let Err(err) = ctx
-        .socket
-        .send(Message::Text(response_json.clone().into()))
-        .await
-    {
-        debug!(
-            "Failed to send error message to client {}:\nerror: {err}\npayload:{response_json}",
-            ctx.addr
-        );
-
-        return ControlFlow::Break(());
     }
 
     ControlFlow::Continue(())

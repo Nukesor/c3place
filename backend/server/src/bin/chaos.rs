@@ -1,35 +1,38 @@
 use std::time::Duration;
 
-use api_client::ApiClient;
-use c3place::cli::Cli;
-use clap::Parser;
+use api_client::{ApiClient, types::SetPixelResponse};
 use color_eyre::Result;
+use rand::random_range;
 use shared::{
-    config::Config,
+    config::{CanvasConfig, Config},
     eyre_prelude::*,
     identity::{create_identity, read_signing_key, signature_to_base64},
+    log_prelude::*,
     tracing::install_tracing,
 };
-use tokio::time::sleep;
+use tokio::{
+    task::JoinSet,
+    time::{interval, sleep},
+};
+use uuid::Uuid;
 
-/// Send random bytes
+/// Simulate many clients that continuously set random pixels.
 #[tokio::main(flavor = "multi_thread", worker_threads = 16)]
 async fn main() -> Result<()> {
-    let cli = Cli::parse();
-
     install_tracing("RUST_LOG").wrap_err("Failed to initialize logging.")?;
 
-    let config = Config::new(cli.config.as_ref())?;
+    let config = Config::new(None)?;
     let host = config.server.host.unwrap_or("127.0.0.1".to_string());
     let port = config.server.port.unwrap_or(3000);
+    let base_url = format!("http://{host}:{port}");
     let signer = read_signing_key(&config.signing_key.wrap_err("Signing key must be set")?)
         .wrap_err("Failed to read public signature verification key")?;
 
     let mut identities = Vec::new();
-    for _ in 0..500 {
+    for _ in 0..4000 {
         let (uuid, signature) =
             create_identity(&signer).wrap_err("Failed to create signed identity")?;
-        let client = ApiClient::new(format!("{host}:{port}"), None);
+        let client = ApiClient::new(base_url.clone(), None);
 
         client
             .register_identity(uuid, &signature_to_base64(&signature))
@@ -39,11 +42,65 @@ async fn main() -> Result<()> {
         identities.push(uuid);
     }
 
-    loop {
-        for identity in identities.iter() {
-            let client = ApiClient::new(format!("{host}:{port}"), Some(identity.to_string()));
-        }
+    // Run all clients in parallel
+    let mut clients = JoinSet::new();
+    for identity in identities {
+        clients.spawn(run_chaos_client(
+            base_url.clone(),
+            identity,
+            config.canvas.clone(),
+        ));
+    }
 
-        sleep(Duration::from_secs(20)).await;
+    // Show any client errors
+    while let Some(result) = clients.join_next().await {
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => error!("Client failed: {err:?}"),
+            Err(err) => error!("Client failed: {err}"),
+        }
+    }
+
+    Ok(())
+}
+
+// The resend interval in seconds.
+const INTERVAL: u64 = 5;
+
+/// Set a random pixel on a random floor every few seconds as the given identity.
+async fn run_chaos_client(base_url: String, identity: Uuid, canvas: CanvasConfig) -> Result<()> {
+    let client = ApiClient::new(base_url, Some(identity.to_string()));
+    let mut socket = client
+        .connect_pixel_socket()
+        .await
+        .wrap_err_with(|| format!("Failed to open websocket for identity {identity}"))?;
+
+    // Start at a random second, so that the clients don't all send at the same time.
+    sleep(Duration::from_secs(random_range(0..INTERVAL))).await;
+
+    let (width, height) = canvas.dimensions();
+    let mut ticker = interval(Duration::from_secs(INTERVAL));
+
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                let floor = random_range(0..canvas.floor_count) as u8;
+                let x = random_range(0..width) as u16;
+                let y = random_range(0..height) as u16;
+                let color = random_range(0..16);
+
+                socket
+                    .set_pixel(floor, x, y, color)
+                    .await
+                    .wrap_err_with(|| format!("Failed to send pixel for identity {identity}"))?;
+            }
+            response = socket.next_response() => {
+                match response.wrap_err("Failed to read websocket response")? {
+                    Some(SetPixelResponse::Success) => {}
+                    Some(response) => warn!("Identity {identity} got response: {response:?}"),
+                    None => bail!("Websocket was closed"),
+                }
+            }
+        }
     }
 }

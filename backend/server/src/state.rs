@@ -176,11 +176,12 @@ impl PixelSenders {
             .await
             .expect("Failed to send pixel to render sender. Render thread must've died.");
 
+        // TODO: Do this once the bulk updater exists
         // Send the pixel to the pixel bulk updater. This may block due to backpressure.
-        self.bulker_sender
-            .send((floor, (x, y, color)))
-            .await
-            .expect("Failed to send pixel to bulker sender. Bulker thread must've died.");
+        //self.bulker_sender
+        //    .send((floor, (x, y, color)))
+        //    .await
+        //    .expect("Failed to send pixel to bulker sender. Bulker thread must've died.");
 
         Ok(())
     }
