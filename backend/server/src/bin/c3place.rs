@@ -3,11 +3,11 @@ use c3place::{
     openapi::generate_openapi_schema,
     serve,
 };
-use c3place_db::{DbClient, connect_and_migrate, models};
+use c3place_db::{DbClient, connect_and_migrate, models, recreate_database};
 use clap::Parser;
 use color_eyre::Result;
 use sea_orm::{ActiveValue, Database};
-use shared::{config::Config, eyre_prelude::*, tracing::install_tracing};
+use shared::{config::Config, eyre_prelude::*, log_prelude::*, tracing::install_tracing};
 
 /// Entry point for the server binary.
 #[tokio::main(flavor = "multi_thread", worker_threads = 16)]
@@ -23,6 +23,16 @@ async fn main() -> Result<()> {
         Commands::Openapi { format, output } => generate_openapi_schema(format, output),
 
         Commands::Migrate {} => {
+            let _ = connect_and_migrate(&config.database_url)
+                .await
+                .wrap_err("Failed to connect to database")?;
+            Ok(())
+        }
+        Commands::ResetDb {} => {
+            info!("Dropping and recreating the database");
+            recreate_database(&config.database_url)
+                .await
+                .wrap_err("Failed to recreate database")?;
             let _ = connect_and_migrate(&config.database_url)
                 .await
                 .wrap_err("Failed to connect to database")?;

@@ -115,9 +115,7 @@ docs:
 # Drop and recreate the dev database, then run all migrations.
 [group('db')]
 regenerate-schema:
-    psql $MAINTENANCE_URL -c "DROP DATABASE c3place" || echo "Database does not yet exist. No need to drop"
-    psql $MAINTENANCE_URL -c "CREATE DATABASE c3place"
-    cargo --quiet run --bin c3place -- migrate
+    cargo --quiet run --bin c3place -- reset-db
 
 # Start test database container
 [group('db')]

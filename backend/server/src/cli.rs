@@ -55,4 +55,6 @@ pub enum Commands {
     CreateGroup { name: String },
     /// Run the database migration
     Migrate {},
+    /// Drop the database and create the database.
+    ResetDb {},
 }

@@ -8,10 +8,11 @@ use sea_orm::ActiveValue;
 use shared::{
     Config,
     eyre_prelude::*,
-    identity::{create_identity, read_signing_key},
+    identity::{create_signature, read_signing_key, signature_to_base64},
     install_tracing,
     log_prelude::*,
 };
+use uuid::uuid;
 
 /// CLI arguments for the seed binary.
 #[derive(Parser)]
@@ -55,9 +56,17 @@ async fn seed(config: Config) -> Result<()> {
 
             let group = db_client.create_group(group_insert).await?;
 
-            // Create an identity that belongs to the test group
-            let (identity, _signature) =
-                create_identity(&signer).expect("Failed to create signature");
+            // Create a non-random test identity that belongs to a test group.
+            let identity = uuid!("00000000-0000-4000-8000-000000000000");
+            let signature = create_signature(&signer, identity.as_bytes());
+
+            println!("==================SEED IDENTITY==================");
+            println!(
+                "Test Identity: {identity}\nTest Signatur: {}\n",
+                signature_to_base64(&signature)
+            );
+            println!("==================SEED IDENTITY==================");
+
             let identity = models::identity::ActiveModel {
                 id: ActiveValue::Set(identity),
                 group_id: ActiveValue::Set(Some(group.id)),
