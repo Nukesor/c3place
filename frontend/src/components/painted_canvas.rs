@@ -242,13 +242,12 @@ fn onpointerup(
     }
     let previous_drag_state = pointer.drag.replace(DragState::NotDragging);
 
-    let painting = pointer.painting.read().clone();
-    match (previous_drag_state, painting) {
-        (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) => {
-            set_canvas_pixel(canvas, e.client_coordinates(), xform, color);
-            pointer.painting.set(PaintState::NotPainting);
-        }
-        _ => {}
+    let painting = *pointer.painting.read();
+    if let (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) =
+        (previous_drag_state, painting)
+    {
+        set_canvas_pixel(canvas, e.client_coordinates(), xform, color);
+        pointer.painting.set(PaintState::NotPainting);
     }
 }
 
