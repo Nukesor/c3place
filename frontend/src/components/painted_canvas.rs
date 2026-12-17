@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use api_client::types::Palette;
+use api_client::{ApiResult, pixel::PixelSocket, types::Palette};
 use dioxus::{
     html::{geometry::ClientPoint, input_data::MouseButton},
     prelude::*,
@@ -32,6 +32,9 @@ pub fn PaintedCanvas() -> Element {
         scale: 1.0,
     });
     let mut pointer = use_context::<PointerState>();
+
+    let pixel_socket =
+        use_resource(move || api_call(|c| async move { c.connect_pixel_socket().await }));
 
     let image: Resource<anyhow::Result<_>> = use_resource(|| async move {
         let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
@@ -68,8 +71,16 @@ pub fn PaintedCanvas() -> Element {
             onpointermove: move |e| {
                 onpointermove(e, canvas_transform, pointer);
             },
-            onpointerup: move |e| {
-                onpointerup(e, pointer, &canvas_input.read(), canvas, &canvas_transform.read());
+            onpointerup: move |e| async move {
+                onpointerup(
+                        e,
+                        pointer,
+                        &canvas_input.read(),
+                        canvas,
+                        &canvas_transform.read(),
+                        pixel_socket,
+                    )
+                    .await;
             },
             onpointercancel: move |_| { pointer.drag.set(DragState::NotDragging) },
             onwheel: move |e| { onwheel(e, &mut canvas_transform.write()) },
@@ -140,11 +151,12 @@ fn set_canvas_image(
         .unwrap();
 }
 
-fn set_canvas_pixel(
+async fn set_canvas_pixel(
     canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
     client_point: ClientPoint,
     xform: &CanvasTransform,
     color: Palette,
+    mut socket: Resource<ApiResult<PixelSocket>>,
 ) {
     let Some(canvas) = canvas() else {
         return;
@@ -161,6 +173,11 @@ fn set_canvas_pixel(
 
     context.set_fill_style_str(&color.as_web_hex_string());
     context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
+    if let Some(Ok(socket)) = &mut *socket.write() {
+        let _ = socket
+            .set_pixel(1, canvas_point.x as u16, canvas_point.y as u16, color)
+            .await;
+    };
 }
 
 fn pixel_preview_style(
@@ -229,12 +246,13 @@ fn onpointerdown(
     });
 }
 
-fn onpointerup(
+async fn onpointerup(
     e: Event<PointerData>,
     mut pointer: PointerState,
     canvas_input: &Option<web_sys::Element>,
     canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
     xform: &CanvasTransform,
+    socket: Resource<ApiResult<PixelSocket>>,
 ) {
     let pointer_id = e.as_web_event().pointer_id();
     if let Some(element) = canvas_input {
@@ -246,7 +264,7 @@ fn onpointerup(
     if let (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) =
         (previous_drag_state, painting)
     {
-        set_canvas_pixel(canvas, e.client_coordinates(), xform, color);
+        set_canvas_pixel(canvas, e.client_coordinates(), xform, color, socket).await;
         pointer.painting.set(PaintState::NotPainting);
     }
 }
