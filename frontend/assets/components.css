@@ -49,8 +49,13 @@ Buttons, header, etc.*/
 
 .palette {
     button {
-        width: 1em;
-        height: 1em;
+        width: 4em;
+        height: 3em;
         border: 2px solid white;
+        padding: 0;
+
+        &:hover {
+            border-color: #444;
+        }
     }
 }
