@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Newer pipelines stop older ones.
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  backend-test:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    # Boot up a postgres for integration testing
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres@localhost:5433/c3place_testing
+      TEST_RUST_LOG: info,c3place=debug
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable
+      # Cache the rust builds
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just test
+
+  backend-lint:
+    name: Backend linting
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup update stable
+          rustup toolchain install nightly --profile minimal --component rustfmt
+      # Cache the rust builds
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,taplo,cargo-deny,cargo-machete,cargo-sort-derives
+      - run: just check
+
+  frontend-lint:
+    name: Frontend linting
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup update stable
+          rustup target add wasm32-unknown-unknown
+          rustup toolchain install nightly --profile minimal --component rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,taplo,biome,dioxus-cli
+      - run: just check
+
+  frontend-build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup update stable
+          rustup target add wasm32-unknown-unknown
+      # Cache the rust builds
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,dioxus-cli
+      - run: just build
