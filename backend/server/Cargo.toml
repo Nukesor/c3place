@@ -14,6 +14,7 @@ integration-test = []
 release = []
 
 [dependencies]
+api-client = { path = "../api-client" }
 api-types = { workspace = true, features = ["openapi"] }
 arc-swap = "1.9.5"
 axum = { version = "0.8", features = ["http2", "multipart", "ws"] }
