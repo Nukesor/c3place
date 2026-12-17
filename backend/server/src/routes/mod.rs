@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{any, get, post},
 };
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use include_dir::{Dir, include_dir};
@@ -13,12 +13,14 @@ mod group;
 mod health;
 mod identity;
 mod image;
+mod pixel_update;
 
 pub use frontend::*;
 pub use group::*;
 pub use health::*;
 pub use identity::*;
 pub use image::*;
+pub use pixel_update::*;
 
 /// Static files that may be used by various routes.
 pub static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static/files");
@@ -50,6 +52,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/identity", post(register_identity))
         .route("/api/groups/{id}", get(group_get))
         .route("/api/floor/{floor}", get(serve_floor))
+        .route("/api/pixel/send", any(pixel_setting_ws_handler))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)

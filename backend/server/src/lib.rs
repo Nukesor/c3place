@@ -70,7 +70,7 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
 pub async fn init_app_state(
     config: &Config,
     render_receivers: &mut Vec<Receiver<Pixel>>,
-    bulker_sender: Sender<Pixel>,
+    bulker_sender: Sender<(u8, Pixel)>,
 ) -> Result<AppState> {
     let db = connect_and_migrate(&config.database_url)
         .await
@@ -96,6 +96,7 @@ pub async fn init_app_state(
     let pixel_sender = PixelSenders {
         render_senders,
         bulker_sender,
+        canvas_config: config.canvas.clone(),
     };
 
     Ok(AppState::new(
@@ -111,7 +112,7 @@ pub async fn init_app_state(
 pub async fn init_workers(
     config: &Config,
     app_state: &AppState,
-    _bulker_receiver: Receiver<Pixel>,
+    _bulker_receiver: Receiver<(u8, Pixel)>,
     render_receivers: Vec<Receiver<Pixel>>,
 ) -> Result<()> {
     // Initialize all canvas logic

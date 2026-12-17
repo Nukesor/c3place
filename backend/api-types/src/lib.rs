@@ -1,12 +1,14 @@
 pub mod error;
 pub mod group;
 pub mod identity;
+pub mod pixel;
 
 use std::array::IntoIter;
 
 pub use error::*;
 pub use group::*;
 pub use identity::*;
+pub use pixel::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
