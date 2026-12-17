@@ -49,7 +49,6 @@ impl MigrationTrait for Migration {
             CREATE TABLE groups (
               id UUID PRIMARY KEY DEFAULT uuid_generate_v4() NOT NULL,
               name CITEXT UNIQUE NOT NULL,
-              password_hash character varying NOT NULL,
 
               created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
               updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -60,24 +59,6 @@ impl MigrationTrait for Migration {
 
         // Setup updated_at trigger
         db.execute_unprepared("SELECT manage_updated_at('groups');")
-            .await?;
-
-        // Create login_sessions table
-        db.execute_unprepared(
-            r#"
-            CREATE TABLE login_sessions (
-              id UUID PRIMARY KEY DEFAULT uuid_generate_v4() NOT NULL,
-              group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
-              last_used timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-              created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-              updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
-            );
-            "#,
-        )
-        .await?;
-
-        // Setup updated_at trigger
-        db.execute_unprepared("SELECT manage_updated_at('login_sessions');")
             .await?;
 
         // Create identities table
@@ -104,8 +85,6 @@ impl MigrationTrait for Migration {
         let db = manager.get_connection();
 
         db.execute_unprepared("DROP TABLE IF EXISTS identities CASCADE;")
-            .await?;
-        db.execute_unprepared("DROP TABLE IF EXISTS login_sessions CASCADE;")
             .await?;
         db.execute_unprepared("DROP TABLE IF EXISTS groups CASCADE;")
             .await?;

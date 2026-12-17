@@ -52,7 +52,7 @@ pub enum Commands {
         output: Option<PathBuf>,
     },
     /// Create a new group via CLI
-    CreateGroup { name: String, password: String },
+    CreateGroup { name: String },
     /// Run the database migration
     Migrate {},
 }

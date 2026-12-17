@@ -31,9 +31,6 @@ pub enum ApiError {
         /// The requested floor that does not exist.
         floor: usize,
     },
-    #[error("Invalid password provided")]
-    InvalidPassword,
-
     #[error("Unauthorized access")]
     Unauthorized {
         /// Context message for internal logging
@@ -86,7 +83,6 @@ impl IntoResponse for ApiError {
                 ))),
             )
                 .into_response(),
-            ApiError::InvalidPassword => StatusCode::UNAUTHORIZED.into_response(),
             ApiError::Unauthorized {
                 message,
                 redirect_url,
@@ -269,11 +265,5 @@ impl From<sea_orm::DbErr> for ApiError {
                 }
             }
         }
-    }
-}
-
-impl From<argon2::password_hash::Error> for ApiError {
-    fn from(_value: argon2::password_hash::Error) -> Self {
-        ApiError::InvalidPassword
     }
 }

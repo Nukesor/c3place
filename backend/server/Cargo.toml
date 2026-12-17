@@ -16,7 +16,6 @@ release = []
 [dependencies]
 api-types = { workspace = true, features = ["openapi"] }
 arc-swap = "1.9.5"
-argon2 = "0.6"
 axum = { version = "0.8", features = ["http2", "multipart"] }
 c3place_db.workspace = true
 clap.workspace = true

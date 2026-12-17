@@ -1,9 +1,6 @@
 use sea_orm::sea_query::Alias;
 
-use crate::{
-    models::{group, login_session},
-    storage_prelude::*,
-};
+use crate::{models::group, storage_prelude::*};
 
 impl DbClient {
     /// Create a new group.
@@ -37,19 +34,6 @@ impl DbClient {
                 /// case-insensitive `citext` operator.
                 Expr::col(group::Column::Name).eq(Expr::val(name).cast_as(Alias::new("citext"))),
             )
-            .one(&self.tx)
-            .await?
-            .ok_or(DbErr::RecordNotFound("Group not found".to_string()))
-    }
-
-    /// Get a group by login session id.
-    pub async fn get_group_by_session(&self, session_id: Uuid) -> Result<group::Model, DbErr> {
-        let session = login_session::Entity::find_by_id(session_id)
-            .one(&self.tx)
-            .await?
-            .ok_or(DbErr::RecordNotFound("Login session not found".to_string()))?;
-
-        group::Entity::find_by_id(session.group_id)
             .one(&self.tx)
             .await?
             .ok_or(DbErr::RecordNotFound("Group not found".to_string()))

@@ -2,7 +2,6 @@
 //!
 //! Seeds the database with a test group and identity.
 
-use c3place::password::hash_password;
 use c3place_db::{DbClient, models};
 use clap::Parser;
 use sea_orm::ActiveValue;
@@ -51,7 +50,6 @@ async fn seed(config: Config) -> Result<()> {
             info!("Creating seed group 'test'");
             let group_insert = models::group::ActiveModel {
                 name: ActiveValue::Set("test".into()),
-                password_hash: ActiveValue::Set(hash_password("hunter2").unwrap()),
                 ..Default::default()
             };
 

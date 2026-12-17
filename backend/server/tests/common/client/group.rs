@@ -1,4 +1,4 @@
-use api_types::CreateGroup;
+use api_types::{CreateGroup, UpdateGroupProfile};
 use axum_test::TestResponse;
 use uuid::Uuid;
 
@@ -24,18 +24,36 @@ impl TestContext {
     }
 
     /// Get a specific group by ID
-    pub async fn get_group(&self, session_cookie: &str, id: Uuid) -> TestResponse {
-        self.server
-            .get(&format!("/api/groups/{id}"))
-            .add_header("Cookie", session_cookie)
-            .await
+    pub async fn get_group(&self, id: Uuid) -> TestResponse {
+        self.server.get(&format!("/api/groups/{id}")).await
     }
 
     /// Get the group of the given identity
-    pub async fn get_me(&self, auth_token: &str) -> TestResponse {
+    pub async fn get_my_group(&self, auth_token: &str) -> TestResponse {
         self.server
-            .get("/api/groups/me")
+            .get("/api/groups/mine")
             .add_header("Authorization", auth_token)
+            .await
+    }
+
+    /// Leave the currently associated group
+    pub async fn leave_group(&self, auth_token: &str) -> TestResponse {
+        self.server
+            .delete("/api/groups/mine")
+            .add_header("Authorization", auth_token)
+            .await
+    }
+
+    /// Update the profile of the given identity's group
+    pub async fn update_my_group(
+        &self,
+        identity: &TestIdentity,
+        request: &UpdateGroupProfile,
+    ) -> TestResponse {
+        self.server
+            .patch("/api/groups/mine")
+            .add_header("Authorization", identity.token())
+            .json(request)
             .await
     }
 }

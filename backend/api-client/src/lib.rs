@@ -1,4 +1,3 @@
-pub mod auth;
 mod error;
 pub mod group;
 pub mod identity;

@@ -1,7 +1,6 @@
 use c3place::{
     cli::{Cli, Commands},
     openapi::generate_openapi_schema,
-    password::hash_password,
     serve,
 };
 use c3place_db::{DbClient, connect_and_migrate, models};
@@ -29,7 +28,7 @@ async fn main() -> Result<()> {
                 .wrap_err("Failed to connect to database")?;
             Ok(())
         }
-        Commands::CreateGroup { name, password } => {
+        Commands::CreateGroup { name } => {
             let db = Database::connect(&config.database_url)
                 .await
                 .wrap_err("Failed to connect to database")?;
@@ -37,7 +36,6 @@ async fn main() -> Result<()> {
 
             let group = models::group::ActiveModel {
                 name: ActiveValue::Set(name),
-                password_hash: ActiveValue::Set(hash_password(&password).unwrap()),
                 ..Default::default()
             };
 

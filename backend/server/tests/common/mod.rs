@@ -46,7 +46,7 @@ pub mod prelude {
     pub(crate) use success;
 
     pub use super::{
-        client::{identity::TestIdentity, make_create_group_request},
+        client::{identity::TestIdentity, make_create_group_request, random_group_name},
         context::{TestContext, test_context},
         fixture::*,
         response_asserter::ResponseAsserter,

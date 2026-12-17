@@ -7,8 +7,6 @@ use uuid::Uuid;
 pub struct CreateGroup {
     /// The unique name associated with the group.
     pub name: String,
-    /// The group's password.
-    pub password: String,
 }
 
 /// Payload used when a group is queried.
@@ -26,20 +24,4 @@ pub struct Group {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UpdateGroupProfile {
     pub name: Option<String>,
-}
-
-/// Payload for changing the current group's password.
-#[derive(Debug, Deserialize, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct ChangePassword {
-    pub current_password: String,
-    pub new_password: String,
-}
-
-/// Payload for completing a password reset flow.
-#[derive(Debug, Deserialize, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct ResetPassword {
-    pub token: String,
-    pub new_password: String,
 }
