@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// All routes in the application.
-#[derive(Clone, Routable, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Routable)]
 pub enum Route {
     #[route("/")]
     Home {},

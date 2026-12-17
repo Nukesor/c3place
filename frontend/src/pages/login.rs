@@ -40,34 +40,34 @@ pub fn Login() -> Element {
     };
 
     rsx! {
-        div {class: "panel",
-        if auth_state.is_logged_in() {
-            p { "You are logged in." }
-            button { onclick: move |_| auth_state.logout(), "Logout" }
-        } else {
-            form { class: "flex flex-col gap-2", onsubmit: on_submit,
-                label { r#for: "identifier", "Group name" }
-                input {
-                    r#type: "text",
-                    id: "identifier",
-                    value: "{identifier}",
-                    oninput: move |evt| identifier.set(evt.value()),
-                    disabled: *submitting.read(),
+        div { class: "panel",
+            if auth_state.is_logged_in() {
+                p { "You are logged in." }
+                button { onclick: move |_| auth_state.logout(), "Logout" }
+            } else {
+                form { class: "flex flex-col gap-2", onsubmit: on_submit,
+                    label { r#for: "identifier", "Group name" }
+                    input {
+                        r#type: "text",
+                        id: "identifier",
+                        value: "{identifier}",
+                        oninput: move |evt| identifier.set(evt.value()),
+                        disabled: *submitting.read(),
+                    }
+                    label { r#for: "password", "Password" }
+                    input {
+                        r#type: "password",
+                        id: "password",
+                        value: "{password}",
+                        oninput: move |evt| password.set(evt.value()),
+                        disabled: *submitting.read(),
+                    }
+                    button { r#type: "submit", disabled: *submitting.read(), "Login" }
                 }
-                label { r#for: "password", "Password" }
-                input {
-                    r#type: "password",
-                    id: "password",
-                    value: "{password}",
-                    oninput: move |evt| password.set(evt.value()),
-                    disabled: *submitting.read(),
+                if let Some(err) = error_message.read().as_ref() {
+                    p { "{err}" }
                 }
-                button { r#type: "submit", disabled: *submitting.read(), "Login" }
             }
-            if let Some(err) = error_message.read().as_ref() {
-                p { "{err}" }
-            }
-        }
         }
     }
 }

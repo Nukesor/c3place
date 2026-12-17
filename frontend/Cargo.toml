@@ -22,14 +22,14 @@ tracing = "0.1.44"
 uuid = { version = "1.29", features = ["js", "serde", "v4"] }
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
     "CanvasRenderingContext2d",
     "Document",
     "Element",
     "HtmlCanvasElement",
+    "ImageBitmap",
     "Location",
     "WheelEvent",
     "Window",
-    "Blob",
-    "BlobPropertyBag",
-    "ImageBitmap"
 ] }
