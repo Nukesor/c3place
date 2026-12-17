@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{app::Route, state::auth::AuthState};
+use crate::{app::Route, state::auth_state::AuthState};
 
 /// Either shows that a group is logged in, or shows a link to the login page.
 #[component]
