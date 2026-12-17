@@ -73,14 +73,14 @@ pub fn PaintedCanvas() -> Element {
             },
             onpointerup: move |e| async move {
                 onpointerup(
-                        e,
-                        pointer,
-                        &canvas_input.read(),
-                        canvas,
-                        &canvas_transform.read(),
-                        pixel_socket,
-                    )
-                    .await;
+                    e,
+                    pointer,
+                    &canvas_input.read(),
+                    canvas,
+                    &canvas_transform.read(),
+                    pixel_socket,
+                )
+                ;
             },
             onpointercancel: move |_| { pointer.drag.set(DragState::NotDragging) },
             onwheel: move |e| { onwheel(e, &mut canvas_transform.write()) },
@@ -151,7 +151,7 @@ fn set_canvas_image(
         .unwrap();
 }
 
-async fn set_canvas_pixel(
+fn set_canvas_pixel(
     canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
     client_point: ClientPoint,
     xform: &CanvasTransform,
@@ -173,11 +173,17 @@ async fn set_canvas_pixel(
 
     context.set_fill_style_str(&color.as_web_hex_string());
     context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
-    if let Some(Ok(socket)) = &mut *socket.write() {
-        let _ = socket
-            .set_pixel(1, canvas_point.x as u16, canvas_point.y as u16, color)
-            .await;
-    };
+
+    // Send the pixel to the backend.
+    // We intentionally spawn this in the background to release any locks this function holds
+    // immediately.
+    spawn(async move {
+        if let Some(Ok(socket)) = &mut *socket.write() {
+            let _ = socket
+                .set_pixel(1, canvas_point.x as u16, canvas_point.y as u16, color)
+                .await;
+        };
+    });
 }
 
 fn pixel_preview_style(
@@ -246,7 +252,7 @@ fn onpointerdown(
     });
 }
 
-async fn onpointerup(
+fn onpointerup(
     e: Event<PointerData>,
     mut pointer: PointerState,
     canvas_input: &Option<web_sys::Element>,
@@ -264,7 +270,7 @@ async fn onpointerup(
     if let (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) =
         (previous_drag_state, painting)
     {
-        set_canvas_pixel(canvas, e.client_coordinates(), xform, color, socket).await;
+        set_canvas_pixel(canvas, e.client_coordinates(), xform, color, socket);
         pointer.painting.set(PaintState::NotPainting);
     }
 }
