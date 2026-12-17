@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 use core::slice;
 use std::{ffi::c_void, mem::MaybeUninit};
 
@@ -190,6 +188,7 @@ impl Canvas {
     /// Encode a rectangular region of the canvas as an image.
     ///
     /// `left` and `top` are the canvas coordinates of the region's top left pixel.
+    #[allow(unsafe_code)]
     fn encode_region(
         &mut self,
         left: usize,
