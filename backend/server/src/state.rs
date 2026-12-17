@@ -79,7 +79,7 @@ impl RenderedImage {
 }
 
 /// Shared application state stored on the Axum router.
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct AppState {
     pub db: DatabaseConnection,
     pub config: ServerConfig,
@@ -112,7 +112,7 @@ impl AppState {
 }
 
 /// State accessor for the pixel mpsc channels to the renderers
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct PixelSenders {
     /// The mpsc Senders to the image renderer.
     ///
