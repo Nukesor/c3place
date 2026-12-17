@@ -3,7 +3,7 @@ use c3place_db::{DbClient, models};
 use sea_orm::ActiveValue;
 use shared::identity::{VerifyingKey, signature_from_base64, verify_identity};
 
-use crate::{log_prelude::*, route_prelude::*};
+use crate::{extractors::IDENTITY_COOKIE, log_prelude::*, route_prelude::*};
 
 /// Register a new identity.
 ///
@@ -15,17 +15,18 @@ use crate::{log_prelude::*, route_prelude::*};
     tag = "identities",
     request_body = RegisterIdentity,
     responses(
-        (status = 200, description = "Identity successfully registered"),
+        (status = 200, description = "Identity successfully registered", headers(
+            ("Set-Cookie" = String, description = "Identity cookie for requests"),
+        )),
         (status = 400, description = "Malformed identity signature", body = ErrorResponse),
         (status = 403, description = "Invalid identity signature", body = ErrorResponse),
-        (status = 409, description = "Identity is already registered", body = ErrorResponse),
     )
 )]
 pub async fn register_identity(
     db: DbClient,
     verifier: VerifyingKey,
     Json(payload): Json<RegisterIdentity>,
-) -> Result<(), ApiError> {
+) -> Result<[(String, String); 1], ApiError> {
     let Ok(signature) = signature_from_base64(&payload.signature) else {
         return Err(ApiError::BadRequest {
             message: "Invalid signature base64 encoding.".into(),
@@ -38,9 +39,17 @@ pub async fn register_identity(
         });
     }
 
+    let cookie_header = (
+        "Set-Cookie".to_string(),
+        format!(
+            "{IDENTITY_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
+            payload.uuid
+        ),
+    );
+
     // Don't attempt to re-register if it's already registered.
     if db.find_identity(payload.uuid).await?.is_some() {
-        return Ok(());
+        return Ok([cookie_header]);
     }
 
     // Create a new registered identity.
@@ -54,5 +63,5 @@ pub async fn register_identity(
 
     info!("Registered new identity '{}'", inserted_identity.id);
 
-    Ok(())
+    Ok([cookie_header])
 }

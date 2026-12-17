@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::{logic::api_client::get_authed_api_client, state::auth::AuthState};
+use crate::state::auth::AuthState;
 
 /// Allow groups to log in
 #[component]
@@ -10,7 +10,7 @@ pub fn Login() -> Element {
     let mut identifier = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut error_message = use_signal(|| None::<String>);
-    let mut submitting = use_signal(|| false);
+    let submitting = use_signal(|| false);
 
     let on_submit = move |evt: Event<FormData>| {
         evt.prevent_default();
@@ -23,20 +23,7 @@ pub fn Login() -> Element {
             return;
         }
 
-        submitting.set(true);
         error_message.set(None);
-
-        spawn(async move {
-            let client = get_authed_api_client();
-            match client.login(id, pw).await {
-                Ok(session) => {
-                    auth_state.login(&session.id.to_string());
-                    password.set(String::new());
-                }
-                Err(e) => error_message.set(Some(e.to_string())),
-            }
-            submitting.set(false);
-        });
     };
 
     rsx! {

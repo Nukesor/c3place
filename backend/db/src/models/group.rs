@@ -4,8 +4,6 @@ use sea_orm::entity::prelude::*;
 use uuid::Uuid;
 
 /// Group entity model.
-///
-/// Contains all group information **including** the password and should never be leaked via API.
 #[sea_orm::model]
 #[derive(Clone, Debug, DeriveEntityModel, PartialEq)]
 #[sea_orm(table_name = "groups")]
@@ -13,7 +11,6 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     pub name: String,
-    pub password_hash: String,
     #[sea_orm(has_many)]
     pub identities: HasMany<super::identity::Entity>,
     pub created_at: DateTime<Utc>,

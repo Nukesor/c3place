@@ -1,14 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use api_types::{
-    ChangePassword,
-    CreateGroup,
-    CreateGroupSession,
-    Group,
-    GroupSession,
-    RegisterIdentity,
-    UpdateGroupProfile,
-};
+use api_types::{CreateGroup, Group, RegisterIdentity, UpdateGroupProfile};
 use color_eyre::eyre::Context;
 use utoipa::OpenApi;
 
@@ -17,25 +9,21 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
 #[derive(OpenApi)]
 #[openapi(
     paths(
-        group_change_password,
         group_create,
         group_current,
         group_get,
+        group_leave,
         group_list,
         group_update_profile,
         health,
-        login,
         register_identity,
         serve_floor,
     ),
     components(
         schemas(
-            ChangePassword,
             CreateGroup,
-            CreateGroupSession,
             ErrorResponse,
             Group,
-            GroupSession,
             RegisterIdentity,
             UpdateGroupProfile,
         )

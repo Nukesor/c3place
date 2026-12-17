@@ -15,7 +15,6 @@ pub mod cli;
 pub mod extractors;
 pub mod image;
 pub mod openapi;
-pub mod password;
 pub mod routes;
 pub mod state;
 pub mod workers;

@@ -10,14 +10,12 @@ use crate::state::AppState;
 
 mod frontend;
 mod group;
-mod group_session;
 mod health;
 mod identity;
 mod image;
 
 pub use frontend::*;
 pub use group::*;
-pub use group_session::*;
 pub use health::*;
 pub use identity::*;
 pub use image::*;
@@ -44,13 +42,13 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/groups", post(group_create))
         .route("/api/groups", get(group_list))
         .route(
-            "/api/groups/me",
-            get(group_current).patch(group_update_profile),
+            "/api/groups/mine",
+            get(group_current)
+                .patch(group_update_profile)
+                .delete(group_leave),
         )
         .route("/api/identity", post(register_identity))
-        .route("/api/groups/password", post(group_change_password))
         .route("/api/groups/{id}", get(group_get))
-        .route("/api/group/login", post(login))
         .route("/api/floor/{floor}", get(serve_floor))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))

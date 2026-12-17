@@ -1,4 +1,3 @@
-pub mod auth;
 pub mod group;
 pub mod identity;
 pub mod image;
@@ -10,7 +9,6 @@ use uuid::Uuid;
 pub fn make_create_group_request() -> CreateGroup {
     CreateGroup {
         name: random_group_name(),
-        password: "hunter2".into(),
     }
 }
 
