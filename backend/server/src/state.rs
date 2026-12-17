@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use api_types::Palette;
 use arc_swap::ArcSwap;
 use axum::body::Bytes;
 use sea_orm::DatabaseConnection;
@@ -133,7 +134,7 @@ pub struct PixelSenders {
 }
 
 impl PixelSenders {
-    pub async fn set_pixel(&self, floor: u8, x: u16, y: u16, color: u8) -> Result<()> {
+    pub async fn set_pixel(&self, floor: u8, x: u16, y: u16, color: Palette) -> Result<()> {
         // Check for valid floor.
         if floor as usize >= self.canvas_config.floor_count {
             bail!(
@@ -157,19 +158,11 @@ impl PixelSenders {
             );
         }
 
-        // We only got 16 colors in the palette
-        let colors = 16;
-        if color > colors {
-            bail!("Got invalid palette index {color}. The palette only got {colors}");
-        }
-
         let render_sender = self
             .render_senders
             .get(floor as usize)
             .wrap_err("Got invalid floor. This error is unexpected")?;
 
-        // TODO: Map Color index to actual u32
-        let color = 0xFF55_5555;
         // Send the pixel. This may block due to backpressure.
         render_sender
             .send((x, y, color))

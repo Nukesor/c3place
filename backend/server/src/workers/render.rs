@@ -2,6 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
+use api_types::Palette;
 use axum::body::Bytes;
 use shared::{Config, eyre_prelude::*, log_prelude::*};
 use tokio::{
@@ -11,7 +12,7 @@ use tokio::{
 
 use crate::{image::Canvas, state::RenderedImages};
 
-pub type Pixel = (u16, u16, u32);
+pub type Pixel = (u16, u16, Palette);
 
 /// A render worker that sets pixels on the canvas, and renders the canvas every few minutes.
 pub struct Renderer {
@@ -78,7 +79,7 @@ impl Renderer {
             for pixel in updates.drain(..) {
                 if let Err(error) =
                     self.canvas
-                        .set_pixel(pixel.0 as usize, pixel.1 as usize, pixel.2)
+                        .set_pixel(pixel.0 as usize, pixel.1 as usize, pixel.2.to_color())
                 {
                     error!("Got error while setting pixel {pixel:?}:\n{error}");
                 }

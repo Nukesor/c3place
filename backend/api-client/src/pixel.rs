@@ -1,4 +1,4 @@
-use api_types::{SetPixelRequest, SetPixelResponse};
+use api_types::{Palette, SetPixelRequest, SetPixelResponse};
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade, WebSocket};
 
@@ -30,7 +30,7 @@ impl ApiClient {
 
 impl PixelSocket {
     /// Request a pixel to be set to the given palette color.
-    pub async fn set_pixel(&mut self, floor: u8, x: u16, y: u16, color: u8) -> ApiResult<()> {
+    pub async fn set_pixel(&mut self, floor: u8, x: u16, y: u16, color: Palette) -> ApiResult<()> {
         let request = SetPixelRequest::Pixel { floor, x, y, color };
         let message =
             Message::text_from_json(&request).map_err(|e| ApiError::Decode(e.to_string()))?;

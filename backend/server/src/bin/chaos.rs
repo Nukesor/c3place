@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use api_client::{ApiClient, types::SetPixelResponse};
+use api_types::Palette;
 use color_eyre::Result;
 use rand::random_range;
 use shared::{
@@ -87,7 +88,7 @@ async fn run_chaos_client(base_url: String, identity: Uuid, canvas: CanvasConfig
                 let floor = random_range(0..canvas.floor_count) as u8;
                 let x = random_range(0..width) as u16;
                 let y = random_range(0..height) as u16;
-                let color = random_range(0..16);
+                let color = Palette::try_from(random_range(0..10)).unwrap();
 
                 socket
                     .set_pixel(floor, x, y, color)
