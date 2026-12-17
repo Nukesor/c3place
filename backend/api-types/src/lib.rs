@@ -8,7 +8,7 @@ pub use error::*;
 pub use group::*;
 pub use identity::*;
 
-#[derive(Debug, Eq, PartialEq, Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum Palette {
     Black = 0,
