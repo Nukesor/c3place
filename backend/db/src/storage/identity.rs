@@ -11,7 +11,7 @@ impl DbClient {
         identity.insert(&self.tx).await
     }
 
-    /// Get a identity by its id.
+    /// Get an identity by its id.
     pub async fn get_identity(&self, id: Uuid) -> Result<identity::Model, DbErr> {
         identity::Entity::find_by_id(id)
             .one(&self.tx)
@@ -19,9 +19,16 @@ impl DbClient {
             .ok_or(DbErr::RecordNotFound("Identity not found".to_string()))
     }
 
-    /// Delete a identity by its primary key id.
-    pub async fn delete_identity(&self, id: Uuid) -> Result<u64, DbErr> {
-        let result = identity::Entity::delete_by_id(id).exec(&self.tx).await?;
-        Ok(result.rows_affected)
+    /// Find an identity by its id.
+    pub async fn find_identity(&self, id: Uuid) -> Result<Option<identity::Model>, DbErr> {
+        identity::Entity::find_by_id(id).one(&self.tx).await
+    }
+
+    /// Update an identity.
+    pub async fn update_identity(
+        &self,
+        identity: identity::ActiveModel,
+    ) -> Result<identity::Model, DbErr> {
+        identity.update(&self.tx).await
     }
 }

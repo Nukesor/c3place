@@ -1,27 +1,20 @@
 pub mod auth;
+pub mod group;
+pub mod identity;
 pub mod image;
-pub mod user;
 
-use api_types::CreateUser;
-use shared::identity::{create_identity, signature_to_base64};
+use api_types::CreateGroup;
 use uuid::Uuid;
 
-use crate::common::context::TestContext;
-
-/// Factory functions for creating random users with a random valid identity.
-pub fn make_create_user_request(ctx: &TestContext) -> CreateUser {
-    let username = random_username();
-    let (identity, signature) = create_identity(&ctx.signer).unwrap();
-
-    CreateUser {
-        username: username.clone(),
+/// Factory function for creating a request for a group with a random name.
+pub fn make_create_group_request() -> CreateGroup {
+    CreateGroup {
+        name: random_group_name(),
         password: "hunter2".into(),
-        uuid: identity,
-        signature: signature_to_base64(&signature),
     }
 }
 
-/// Generate a random username for testing
-pub fn random_username() -> String {
-    format!("user_{}", Uuid::new_v4().simple())
+/// Generate a random group name for testing
+pub fn random_group_name() -> String {
+    format!("group_{}", Uuid::new_v4().simple())
 }

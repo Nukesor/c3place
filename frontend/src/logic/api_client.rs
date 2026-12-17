@@ -22,7 +22,7 @@ pub fn get_authed_api_client() -> ApiClient {
 /// - `401 Unauthorized` errors, which result in a cleared auth state and logout.
 ///
 /// ```ignore
-/// let user = api_call(|c| async move { c.get_current_user().await }).await?;
+/// let group = api_call(|c| async move { c.get_current_group().await }).await?;
 /// ```
 pub async fn api_call<T, F, Fut>(action: F) -> ApiResult<T>
 where

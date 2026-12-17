@@ -31,7 +31,7 @@ pub fn App() -> Element {
 
     let mut auth = use_context_provider(|| AuthState {
         logged_in: Signal::new(AuthState::get_token().is_some()),
-        user_id: Signal::new(None),
+        group_id: Signal::new(None),
     });
 
     // Validate the stored session token on startup to detect expired sessions.
@@ -40,9 +40,9 @@ pub fn App() -> Element {
         if auth.is_logged_in() {
             spawn(async move {
                 let client = get_authed_api_client();
-                match client.get_current_user().await {
-                    Ok(user) => {
-                        auth.user_id.set(Some(user.id));
+                match client.get_current_group().await {
+                    Ok(group) => {
+                        auth.group_id.set(Some(group.id));
                     }
                     Err(err) if err.is_unauthorized() => {
                         auth.logout();

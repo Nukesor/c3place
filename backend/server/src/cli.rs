@@ -51,14 +51,8 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Create a new user via CLI
-    CreateUser {
-        username: String,
-        password: String,
-
-        #[arg(short, long)]
-        admin: bool,
-    },
+    /// Create a new group via CLI
+    CreateGroup { name: String, password: String },
     /// Run the database migration
     Migrate {},
 }

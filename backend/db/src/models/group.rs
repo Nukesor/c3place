@@ -1,32 +1,32 @@
-use api_types::User as ApiUser;
+use api_types::Group as ApiGroup;
 use chrono::{DateTime, Utc};
 use sea_orm::entity::prelude::*;
 use uuid::Uuid;
 
-/// User entity model.
+/// Group entity model.
 ///
-/// Contains all user information **including** the password and should never be leaked via API.
+/// Contains all group information **including** the password and should never be leaked via API.
 #[sea_orm::model]
 #[derive(Clone, Debug, DeriveEntityModel, PartialEq)]
-#[sea_orm(table_name = "users")]
+#[sea_orm(table_name = "groups")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
-    pub username: String,
+    pub name: String,
     pub password_hash: String,
-    pub is_admin: bool,
+    #[sea_orm(has_many)]
+    pub identities: HasMany<super::identity::Entity>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}
 
-impl From<Model> for ApiUser {
-    fn from(user: Model) -> Self {
+impl From<Model> for ApiGroup {
+    fn from(group: Model) -> Self {
         Self {
-            id: user.id,
-            username: user.username,
-            is_admin: user.is_admin,
+            id: group.id,
+            name: group.name,
         }
     }
 }

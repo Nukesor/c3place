@@ -2,19 +2,21 @@ use chrono::{DateTime, Utc};
 use sea_orm::entity::prelude::*;
 use uuid::Uuid;
 
-/// A single identity that's linked to a user account.
+/// A single registered identity.
 ///
-/// Identities must be linked to a user account.
-/// Each identity gives a user permission to set a pixel in given timeframe.
+/// Each identity gives permission to set a pixel in a given timeframe.
+/// An identity may optionally be part of a group.
 #[sea_orm::model]
 #[derive(Clone, Debug, DeriveEntityModel, PartialEq)]
 #[sea_orm(table_name = "identities")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
-    pub user_id: Uuid,
-    #[sea_orm(belongs_to, from = "user_id", to = "id")]
-    pub user: HasOne<super::user::Entity>,
+    pub group_id: Option<Uuid>,
+    #[sea_orm(belongs_to, from = "group_id", to = "id")]
+    pub group: HasOne<super::group::Entity>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::{logic::api_client::get_authed_api_client, state::auth::AuthState};
 
-/// Allow users to log in
+/// Allow groups to log in
 #[component]
 pub fn Login() -> Element {
     let mut auth_state = use_context::<AuthState>();
@@ -46,7 +46,7 @@ pub fn Login() -> Element {
             button { onclick: move |_| auth_state.logout(), "Logout" }
         } else {
             form { class: "flex flex-col gap-2", onsubmit: on_submit,
-                label { r#for: "identifier", "Username or Email" }
+                label { r#for: "identifier", "Group name" }
                 input {
                     r#type: "text",
                     id: "identifier",
