@@ -70,6 +70,7 @@ pub struct CanvasConfig {
     /// The amount of canvases that should exist.
     /// E.g. 1 canvas per story.
     pub floor_count: usize,
+    pub redraw_interval: u64,
     /// The webp encoding quality
     pub quality: f32,
     /// The webp encoding method.
@@ -101,6 +102,7 @@ impl Default for CanvasConfig {
             tiles_amount_x: 15,
             tiles_amount_y: 10,
             floor_count: 2,
+            redraw_interval: 5,
             quality: 90.0,
             method: 4,
         }

@@ -49,7 +49,7 @@ impl Renderer {
             ),
             last_render: Instant::now() - Duration::from_hours(1),
             receiver: rx,
-            redraw_interval: 30,
+            redraw_interval: canvas.redraw_interval,
         }
     }
 
