@@ -1,4 +1,5 @@
 use anyhow::anyhow;
+use api_client::types::Palette;
 use dioxus::{
     html::{geometry::ClientPoint, input_data::MouseButton},
     prelude::*,
@@ -93,13 +94,13 @@ pub fn PaintedCanvas() -> Element {
                         canvas.set(Some(converted))
                     },
                 }
-                if let PaintState::Painting { hover_position: Some(hover_position) } = &*pointer
+                if let PaintState::Painting { hover_position: Some(hover_position), color } = &*pointer
                     .painting
                     .read()
                 {
                     div {
                         class: "pixel-preview",
-                        style: pixel_preview_style(*hover_position, &canvas_transform.read()),
+                        style: pixel_preview_style(*hover_position, *color, &canvas_transform.read()),
                     }
                 }
             }
@@ -143,6 +144,7 @@ fn set_canvas_pixel(
     canvas: Signal<Option<web_sys::HtmlCanvasElement>>,
     client_point: ClientPoint,
     xform: &CanvasTransform,
+    color: Palette,
 ) {
     let Some(canvas) = canvas() else {
         return;
@@ -157,16 +159,21 @@ fn set_canvas_pixel(
         .dyn_into::<web_sys::CanvasRenderingContext2d>()
         .unwrap();
 
-    context.set_fill_style_str("black");
+    context.set_fill_style_str(&color.as_web_hex_string());
     context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
 }
 
-fn pixel_preview_style(hover_position: ClientPoint, xform: &CanvasTransform) -> String {
+fn pixel_preview_style(
+    hover_position: ClientPoint,
+    color: Palette,
+    xform: &CanvasTransform,
+) -> String {
     let canvas_point = client_point_to_canvas_point(hover_position, xform);
     format!(
-        "left: {x}px; top: {y}px",
+        "left: {x}px; top: {y}px; background-color: {color}",
         x = canvas_point.x,
-        y = canvas_point.y
+        y = canvas_point.y,
+        color = color.as_web_hex_string()
     )
 }
 
@@ -192,9 +199,11 @@ fn onpointermove(
         xform.translate.y = client_coordinates.y - start.y;
         pointer.drag.set(DragState::Dragging { start, moved: true });
     };
-    if pointer.is_painting() {
+    let painting = *pointer.painting.read();
+    if let PaintState::Painting { color, .. } = painting {
         pointer.painting.set(PaintState::Painting {
             hover_position: Some(client_coordinates),
+            color,
         });
     };
 }
@@ -233,13 +242,13 @@ fn onpointerup(
     }
     let previous_drag_state = pointer.drag.replace(DragState::NotDragging);
 
-    if matches!(
-        previous_drag_state,
-        DragState::Dragging { moved: false, .. }
-    ) && pointer.is_painting()
-    {
-        set_canvas_pixel(canvas, e.client_coordinates(), xform);
-        pointer.painting.set(PaintState::NotPainting);
+    let painting = pointer.painting.read().clone();
+    match (previous_drag_state, painting) {
+        (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) => {
+            set_canvas_pixel(canvas, e.client_coordinates(), xform, color);
+            pointer.painting.set(PaintState::NotPainting);
+        }
+        _ => {}
     }
 }
 

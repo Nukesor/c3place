@@ -28,7 +28,6 @@
             width: 1px;
             height: 1px;
             position: fixed;
-            background-color: black;
         }
     }
 }
@@ -45,5 +44,13 @@ Buttons, header, etc.*/
     & button,
     & a {
         pointer-events: auto;
+    }
+}
+
+.palette {
+    button {
+        width: 1em;
+        height: 1em;
+        border: 2px solid white;
     }
 }

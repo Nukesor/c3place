@@ -12,6 +12,8 @@ button,
     font-weight: bold;
     background-color: white;
     border-radius: 0.75em;
+    cursor: pointer;
+
     &:hover {
         background-color: #fff8e2;
     }

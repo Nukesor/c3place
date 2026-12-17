@@ -2,13 +2,15 @@ pub mod error;
 pub mod group;
 pub mod identity;
 
+use std::array::IntoIter;
+
 pub use error::*;
 pub use group::*;
 pub use identity::*;
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Clone, Copy)]
 #[repr(u8)]
-enum Palette {
+pub enum Palette {
     Black = 0,
     White = 1,
     Green = 2,
@@ -35,6 +37,30 @@ impl Palette {
             Palette::Yellow => 0xfff4bd3a,
             Palette::Brown => 0xff615443,
         }
+    }
+
+    pub fn to_web_color(&self) -> u32 {
+        self.to_color().rotate_left(8)
+    }
+
+    pub fn as_web_hex_string(&self) -> String {
+        format!("#{:08x}", self.to_web_color())
+    }
+
+    pub fn iter() -> IntoIter<Palette, 10> {
+        [
+            Palette::Black,
+            Palette::White,
+            Palette::Green,
+            Palette::Cyan,
+            Palette::Purple,
+            Palette::Pink,
+            Palette::Red,
+            Palette::Orange,
+            Palette::Yellow,
+            Palette::Brown,
+        ]
+        .into_iter()
     }
 }
 impl TryFrom<u8> for Palette {

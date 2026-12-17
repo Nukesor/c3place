@@ -1,3 +1,4 @@
+use api_client::types::Palette;
 use dioxus::{html::geometry::ClientPoint, prelude::*};
 
 impl PointerState {
@@ -30,7 +31,10 @@ pub struct PointerState {
 #[derive(Clone, Copy)]
 pub enum PaintState {
     NotPainting,
-    Painting { hover_position: Option<ClientPoint> },
+    Painting {
+        hover_position: Option<ClientPoint>,
+        color: Palette,
+    },
 }
 
 #[derive(Clone, Copy)]
