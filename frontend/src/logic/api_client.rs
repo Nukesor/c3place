@@ -3,7 +3,7 @@ use std::future::Future;
 use api_client::{ApiClient, ApiError, ApiResult};
 use dioxus::prelude::try_consume_context;
 
-use crate::state::auth::AuthState;
+use crate::state::auth_state::AuthState;
 
 pub fn get_authed_api_client() -> ApiClient {
     let base_url = web_sys::window()

@@ -13,6 +13,8 @@ pub struct AuthState {
     /// The authenticated group's ID. Set during session validation at startup
     /// and on login.
     pub group_id: Signal<Option<Uuid>>,
+    /// If this is true, we'll show the user a little welcome message.
+    pub just_registered: Signal<bool>,
 }
 
 impl AuthState {
@@ -32,6 +34,7 @@ impl AuthState {
         // extra quotes.
         let _ = LocalStorage::raw().set_item(Self::TOKEN_KEY, token);
         self.logged_in.set(true);
+        self.just_registered.set(true);
     }
 
     /// Clear the auth state and remove the persisted token.

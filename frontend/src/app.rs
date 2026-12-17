@@ -1,9 +1,10 @@
 use dioxus::prelude::*;
+use uuid::Uuid;
 
 use crate::{
     logic::api_client::get_authed_api_client,
-    pages::{home::Home, login::Login},
-    state::{auth::AuthState, pointer_state::PointerState},
+    pages::{home::Home, login::Login, register::Register},
+    state::{auth_state::AuthState, pointer_state::PointerState},
 };
 
 /// All routes in the application.
@@ -13,6 +14,8 @@ pub enum Route {
     Home {},
     #[route("/login")]
     Login {},
+    #[route("/register?:id&:signature")]
+    Register { id: Uuid, signature: String },
 }
 
 /// Root application component.
@@ -32,6 +35,7 @@ pub fn App() -> Element {
     let mut auth = use_context_provider(|| AuthState {
         logged_in: Signal::new(AuthState::get_token().is_some()),
         group_id: Signal::new(None),
+        just_registered: Signal::new(false),
     });
 
     use_context_provider(PointerState::new);

@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::state::auth::AuthState;
+use crate::state::auth_state::AuthState;
 
 /// Allow groups to log in
 #[component]
