@@ -18,16 +18,15 @@ mod floor_image {
 
         // Check every floor
         for floor in 0..ctx.config.canvas.floor_count {
-            let response = success!(ctx.get_floor_image(floor).await);
-            let bytes = response.as_bytes();
+            let bytes = ctx.client.get_floor_image(floor).await?;
 
             // Make sure we got a WebP format with the correct dimensions
             assert_eq!(
-                image::guess_format(bytes)?,
+                image::guess_format(&bytes)?,
                 ImageFormat::WebP,
                 "Floor {floor} isn't served as webp"
             );
-            let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP)?;
+            let image = image::load_from_memory_with_format(&bytes, ImageFormat::WebP)?;
             assert_eq!(
                 image.dimensions(),
                 (width as u32, height as u32),
@@ -44,8 +43,11 @@ mod floor_image {
     async fn test_unknown_floor(#[future] test_context: TestContext) -> Result<()> {
         let ctx = test_context.await;
 
-        let response = ctx.get_floor_image(ctx.config.canvas.floor_count).await;
-        expect_code!(response, 404);
+        let result = ctx
+            .client
+            .get_floor_image(ctx.config.canvas.floor_count)
+            .await;
+        expect_code(result, 404);
 
         ctx.cleanup().await
     }

@@ -1,5 +1,4 @@
-use api_types::RegisterIdentity;
-use axum_test::TestResponse;
+use api_client::{ApiClient, ApiResult};
 use shared::identity::{Signature, create_identity, signature_to_base64};
 use uuid::Uuid;
 
@@ -9,33 +8,32 @@ use crate::common::context::TestContext;
 pub struct TestIdentity {
     pub uuid: Uuid,
     pub signature: Signature,
+    /// A client that authenticates all of its requests as this identity.
+    pub client: ApiClient,
 }
 
 impl TestIdentity {
     /// Create a new signed identity that isn't registered yet.
     pub fn new(ctx: &TestContext) -> Self {
         let (uuid, signature) = create_identity(&ctx.signer).expect("Failed to create signature");
+        let client = ctx.client_with_token(&uuid.to_string());
 
-        Self { uuid, signature }
-    }
-
-    /// Return the value of the `Authorization` header for this identity.
-    pub fn token(&self) -> String {
-        format!("Bearer {}", self.uuid)
-    }
-
-    /// Return a payload to registers this identity.
-    pub fn register_request(&self) -> RegisterIdentity {
-        RegisterIdentity {
-            uuid: self.uuid,
-            signature: signature_to_base64(&self.signature),
+        Self {
+            uuid,
+            signature,
+            client,
         }
     }
-}
 
-impl TestContext {
-    /// Register a new identity.
-    pub async fn register_identity(&self, request: &RegisterIdentity) -> TestResponse {
-        self.server.post("/api/identity").json(request).await
+    /// Return the base64 encoded signature of this identity.
+    pub fn signature_base64(&self) -> String {
+        signature_to_base64(&self.signature)
+    }
+
+    /// Register this identity on the server.
+    pub async fn register(&self) -> ApiResult<()> {
+        self.client
+            .register_identity(self.uuid, &self.signature_base64())
+            .await
     }
 }

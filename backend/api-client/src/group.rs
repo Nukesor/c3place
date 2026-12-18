@@ -1,4 +1,5 @@
 use api_types::{CreateGroup, Group, UpdateGroupProfile};
+use uuid::Uuid;
 
 use super::{ApiClient, ApiResult};
 
@@ -16,6 +17,12 @@ impl ApiClient {
     /// List all groups.
     pub async fn list_groups(&self) -> ApiResult<Vec<Group>> {
         self.execute_json(self.get("/api/groups")).await
+    }
+
+    /// Get a specific group by its id.
+    pub async fn get_group(&self, id: Uuid) -> ApiResult<Group> {
+        self.execute_json(self.get(&format!("/api/groups/{id}")))
+            .await
     }
 
     /// Create a new group.

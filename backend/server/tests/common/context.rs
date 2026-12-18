@@ -1,8 +1,10 @@
 use std::{
     env,
     fs::{self, create_dir},
+    net::SocketAddr,
 };
 
+use api_client::ApiClient;
 use axum_test::TestServer;
 use c3place::{Channels, init_app_state, init_channels, init_workers, routes};
 use color_eyre::{Result, eyre::Context};
@@ -21,6 +23,8 @@ use crate::common::database::{clone_db_from_template, teardown_test_db};
 /// Test context that provides everything needed for integration tests
 pub struct TestContext {
     pub server: TestServer,
+    /// An unauthenticated client for the server of this test.
+    pub client: ApiClient,
     pub temp_dir: TempDir,
     pub db_name: String,
     pub db: DatabaseConnection,
@@ -37,13 +41,19 @@ impl TestContext {
 
         teardown_test_db(&database_url, &self.db_name).await
     }
+
+    /// Create a client for the server of this test that authenticates with the given token.
+    pub fn client_with_token(&self, token: &str) -> ApiClient {
+        ApiClient::new(self.client.base_url().to_string(), Some(token.to_string()))
+    }
 }
 
 /// Fixture that provides a complete test environment
 ///
 /// This creates:
 /// - A unique test database cloned from the template
-/// - An Axum test server with a client that's connected to that database
+/// - An Axum test server that's connected to that database
+/// - An API client that talks to that server
 /// - All workers and test state
 #[fixture]
 pub async fn test_context() -> TestContext {
@@ -89,12 +99,20 @@ pub async fn test_context() -> TestContext {
     // Create the Axum router with test state
     let app = routes::create_router(app_state.clone());
 
-    // Create test server
-    let server = TestServer::new(app);
+    // Create the test server.
+    // The connect info is needed by the websocket routes and makes the server listen on a random
+    // local port instead of using a mocked transport.
+    let server = TestServer::new(app.into_make_service_with_connect_info::<SocketAddr>());
+
+    let address = server
+        .server_address()
+        .expect("Test server should listen on a real socket");
+    let client = ApiClient::new(address.as_str().trim_end_matches('/').to_string(), None);
 
     TestContext {
         db: app_state.db,
         server,
+        client,
         db_name,
         signer,
         config,

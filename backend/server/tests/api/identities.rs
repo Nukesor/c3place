@@ -1,3 +1,4 @@
+use api_types::{Group, RegisterIdentity};
 use c3place::extractors::IDENTITY_COOKIE;
 use color_eyre::Result;
 use rstest::*;
@@ -14,8 +15,8 @@ mod identities_register {
         let ctx = test_context.await;
 
         let identity = TestIdentity::new(&ctx);
-        success!(ctx.register_identity(&identity.register_request()).await);
-        success!(ctx.register_identity(&identity.register_request()).await);
+        identity.register().await?;
+        identity.register().await?;
 
         ctx.cleanup().await
     }
@@ -29,10 +30,13 @@ mod identities_register {
         let ctx = test_context.await;
 
         let identity = TestIdentity::new(&ctx);
-        let mut request = TestIdentity::new(&ctx).register_request();
-        request.uuid = identity.uuid;
+        let foreign_signature = TestIdentity::new(&ctx).signature_base64();
 
-        expect_code!(ctx.register_identity(&request).await, 403);
+        let result = ctx
+            .client
+            .register_identity(identity.uuid, &foreign_signature)
+            .await;
+        expect_code(result, 403);
 
         ctx.cleanup().await
     }
@@ -52,7 +56,7 @@ mod identity_authentication {
         let identity = create_identity(&ctx).await?;
 
         // The identity is accepted, but it isn't part of any group.
-        expect_code!(ctx.get_my_group(&identity.token()).await, 404);
+        expect_code(identity.client.get_current_group().await, 404);
 
         ctx.cleanup().await
     }
@@ -65,7 +69,7 @@ mod identity_authentication {
 
         let identity = TestIdentity::new(&ctx);
 
-        expect_code!(ctx.get_my_group(&identity.token()).await, 401);
+        expect_code(identity.client.get_current_group().await, 401);
 
         ctx.cleanup().await
     }
@@ -80,10 +84,24 @@ mod identity_authentication {
         let ctx = test_context.await;
 
         let identity = TestIdentity::new(&ctx);
-        let response = success!(ctx.register_identity(&identity.register_request()).await);
+        // Register via a raw request, as the response headers are needed.
+        let request = RegisterIdentity {
+            uuid: identity.uuid,
+            signature: identity.signature_base64(),
+        };
+        let response = ctx
+            .client
+            .post("/api/identity")
+            .json(&request)
+            .send()
+            .await?
+            .error_for_status()?;
 
-        let set_cookie = response.header("Set-Cookie");
-        let set_cookie = set_cookie.to_str()?;
+        let set_cookie = response
+            .headers()
+            .get("Set-Cookie")
+            .expect("Registration should set a cookie")
+            .to_str()?;
         let cookie = format!("{IDENTITY_COOKIE}={}", identity.uuid);
         assert!(
             set_cookie.starts_with(&cookie),
@@ -91,12 +109,8 @@ mod identity_authentication {
         );
 
         // The identity is accepted, but it isn't part of any group.
-        let response = ctx
-            .server
-            .get("/api/groups/mine")
-            .add_header("Cookie", cookie)
-            .await;
-        expect_code!(response, 404);
+        let request = ctx.client.get("/api/groups/mine").header("Cookie", cookie);
+        expect_code(ctx.client.execute_json::<Group>(request).await, 404);
 
         ctx.cleanup().await
     }
@@ -106,7 +120,7 @@ mod identity_authentication {
     async fn test_request_without_auth_header(#[future] test_context: TestContext) -> Result<()> {
         let ctx = test_context.await;
 
-        failure!(ctx.server.get("/api/groups/mine").await);
+        expect_failure(ctx.client.get_current_group().await);
 
         ctx.cleanup().await
     }
@@ -116,7 +130,8 @@ mod identity_authentication {
     async fn test_request_with_invalid_token(#[future] test_context: TestContext) -> Result<()> {
         let ctx = test_context.await;
 
-        failure!(ctx.get_my_group("Bearer invalid-token").await);
+        let client = ctx.client_with_token("invalid-token");
+        expect_failure(client.get_current_group().await);
 
         ctx.cleanup().await
     }
