@@ -5,13 +5,9 @@ use crate::{
     state::{AppState, PixelSenders},
 };
 
-/// Extractor for creating a database transaction.
+/// Extractor for getting the PixelSender state.
 ///
-/// This extractor automatically begins a new transaction from the application's database connection
-/// which is then exclusively used for this particular request.
-///
-/// SeaORM will automatically rollback the transaction on drop, which means if the request handler
-/// does not commit the transaction, it gets rolled back.
+/// This contains the broadcast and mpsc senders for the pixel updates and the render worker.
 impl FromRequestParts<AppState> for PixelSenders {
     type Rejection = ApiError;
 

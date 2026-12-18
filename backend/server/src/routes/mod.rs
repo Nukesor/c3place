@@ -13,14 +13,16 @@ mod group;
 mod health;
 mod identity;
 mod image;
-mod pixel_update;
+mod set_pixel;
+mod update_pixels;
 
 pub use frontend::*;
 pub use group::*;
 pub use health::*;
 pub use identity::*;
 pub use image::*;
-pub use pixel_update::*;
+pub use set_pixel::*;
+pub use update_pixels::*;
 
 /// Static files that may be used by various routes.
 pub static STATIC_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/static/files");
@@ -53,6 +55,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/groups/{id}", get(group_get))
         .route("/api/floor/{floor}", get(serve_floor))
         .route("/api/pixel/send", any(pixel_setting_ws_handler))
+        .route("/api/update/floor/{floor}", any(pixel_update_ws_handler))
         // Disable the swagger ui for now.
         //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)

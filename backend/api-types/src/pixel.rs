@@ -1,4 +1,4 @@
-use std::array::IntoIter;
+use std::{array::IntoIter, fmt::Display};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,21 @@ impl Palette {
         }
     }
 
+    pub fn name(&self) -> &'static str {
+        match self {
+            Palette::Black => "black",
+            Palette::White => "white",
+            Palette::Green => "green",
+            Palette::Cyan => "cyan",
+            Palette::Purple => "purple",
+            Palette::Pink => "pink",
+            Palette::Red => "red",
+            Palette::Orange => "orange",
+            Palette::Yellow => "yellow",
+            Palette::Brown => "brown",
+        }
+    }
+
     pub fn to_web_color(&self) -> u32 {
         self.to_color().rotate_left(8)
     }
@@ -63,8 +78,8 @@ impl TryFrom<u8> for Palette {
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
-            0 => Ok(Self::White),
-            1 => Ok(Self::Black),
+            0 => Ok(Self::Black),
+            1 => Ok(Self::White),
             2 => Ok(Self::Green),
             3 => Ok(Self::Cyan),
             4 => Ok(Self::Purple),
@@ -103,4 +118,62 @@ pub enum SetPixelResponse {
         message: String,
         source_error: String,
     },
+}
+
+/// Json-serialized payload that should be sent when setting a pixel via the websocket.
+#[derive(Debug, Deserialize, Serialize)]
+pub enum PixelFollowRequest {
+    /// Subscribe to updates on a specific floor.
+    Floor(u8),
+}
+
+/// Json-serialized payload that should be sent when setting a pixel via the websocket.
+#[derive(Debug, Deserialize, Serialize)]
+pub enum PixelFollowResponse {
+    // Something went wrong, like a deserialization error.
+    Error {
+        message: String,
+        source_error: String,
+    },
+}
+
+/// The representation of a single pixel that's not bound to a specific floor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Pixel {
+    pub x: u16,
+    pub y: u16,
+    pub color: Palette,
+}
+
+impl Pixel {
+    pub fn new(x: u16, y: u16, color: Palette) -> Self {
+        Self { x, y, color }
+    }
+
+    // Byte compact a Pixel into a u64
+    pub fn into_u64(self) -> u64 {
+        let mut encoded: u64 = self.x as u64;
+        encoded <<= 16;
+        encoded |= self.y as u64;
+        encoded <<= 8;
+        encoded |= self.color as u64;
+        encoded
+    }
+
+    // Byte decompact a Pixel from a u64
+    pub fn try_from_u64(encoded: u64) -> Result<Self, String> {
+        let x = (encoded >> 24) as u16;
+        let y = (encoded >> 8) as u16;
+        let color = encoded as u8;
+        let color = Palette::try_from(color)
+            .map_err(|_| format!("Invalid color {color} in pixel {encoded:#018x}"))?;
+
+        Ok(Pixel { x, y, color })
+    }
+}
+
+impl Display for Pixel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pixel ({}/{}) {}", self.x, self.y, self.color.name())
+    }
 }

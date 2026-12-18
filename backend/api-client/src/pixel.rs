@@ -1,4 +1,4 @@
-use api_types::{Palette, SetPixelRequest, SetPixelResponse};
+use api_types::{Palette, Pixel, PixelFollowResponse, SetPixelRequest, SetPixelResponse};
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade, WebSocket};
 
@@ -25,6 +25,23 @@ impl ApiClient {
             .map_err(|e| ApiError::Network(e.to_string()))?;
 
         Ok(PixelSocket { socket })
+    }
+
+    /// Open the websocket connection that receives the pixel updates of a specific floor.
+    ///
+    /// Only pixels that are set after the connection is established are received.
+    pub async fn connect_pixel_update_socket(&self, floor: usize) -> ApiResult<PixelUpdateSocket> {
+        let socket = self
+            .get(&format!("/api/update/floor/{floor}"))
+            .upgrade()
+            .send()
+            .await
+            .map_err(|e| ApiError::Network(e.to_string()))?
+            .into_websocket()
+            .await
+            .map_err(|e| ApiError::Network(e.to_string()))?;
+
+        Ok(PixelUpdateSocket { socket })
     }
 }
 
@@ -63,4 +80,70 @@ impl PixelSocket {
 
         Ok(None)
     }
+}
+
+/// An open websocket connection that receives the pixel updates of a single floor.
+pub struct PixelUpdateSocket {
+    socket: WebSocket,
+}
+
+impl PixelUpdateSocket {
+    /// Wait for the next pixels that were set on the subscribed floor.
+    ///
+    /// The pixels arrive in the order they were set.
+    /// Returns `None` if the connection is closed.
+    ///
+    /// In case of an [`ApiError::Socket`], you likely desynced too much.
+    /// Reload the floor image and open a new socket.
+    pub async fn next_update(&mut self) -> ApiResult<Option<Vec<Pixel>>> {
+        while let Some(message) = self.socket.next().await {
+            let message = message.map_err(|e| ApiError::Network(e.to_string()))?;
+
+            match message {
+                Message::Binary(bytes) => {
+                    let pixels = decode_pixels(&bytes)?;
+                    // The server sends empty updates while nothing happens on the floor.
+                    if !pixels.is_empty() {
+                        return Ok(Some(pixels));
+                    }
+                }
+                Message::Text(_) => {
+                    let PixelFollowResponse::Error {
+                        message,
+                        source_error,
+                    } = message
+                        .json()
+                        .map_err(|e| ApiError::Decode(e.to_string()))?;
+
+                    return Err(ApiError::Socket {
+                        message,
+                        source_error,
+                    });
+                }
+                Message::Close { .. } => return Ok(None),
+                // Ping/pong is handled automatically.
+                _ => continue,
+            }
+        }
+
+        Ok(None)
+    }
+}
+
+/// Decode a compacted binary update message.
+fn decode_pixels(bytes: &[u8]) -> ApiResult<Vec<Pixel>> {
+    // u64 = 8*8byte chunks
+    let (chunks, rest) = bytes.as_chunks::<8>();
+    // This shouldn't happen
+    if !rest.is_empty() {
+        return Err(ApiError::Decode(format!(
+            "Pixel update has an invalid length of {} bytes",
+            bytes.len()
+        )));
+    }
+
+    chunks
+        .iter()
+        .map(|chunk| Pixel::try_from_u64(u64::from_be_bytes(*chunk)).map_err(ApiError::Decode))
+        .collect()
 }

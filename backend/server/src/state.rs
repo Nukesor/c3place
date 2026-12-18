@@ -1,6 +1,9 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
-use api_types::Palette;
+use api_types::{Palette, Pixel};
 use arc_swap::ArcSwap;
 use axum::body::Bytes;
 use sea_orm::DatabaseConnection;
@@ -9,11 +12,44 @@ use shared::{
     eyre_prelude::*,
     identity::VerifyingKey,
 };
-use tokio::sync::mpsc::Sender;
+use tokio::sync::{broadcast, mpsc};
 
-use crate::workers::render::Pixel;
+/// Shared application state stored on the Axum router.
+#[derive(Clone, Debug)]
+pub struct AppState {
+    pub db: DatabaseConnection,
+    pub config: ServerConfig,
+    /// The public key that's used to verify the authenticity of signed identity UUIDs.
+    pub verifier: VerifyingKey,
 
-/// A statically initialized vector that holds all image data
+    /// All mpsc senders for the various workers.
+    pub pixel_senders: PixelSenders,
+
+    /// Regularly pre-rendered images for full-syncs on client connect.
+    /// This is updated by the render worker.
+    pub rendered_images: Arc<RenderedImages>,
+}
+
+impl AppState {
+    /// Create a new application state bundle.
+    pub fn new(
+        db: DatabaseConnection,
+        config: ServerConfig,
+        verifier: VerifyingKey,
+        pixel_senders: PixelSenders,
+        rendered_images: Arc<RenderedImages>,
+    ) -> Self {
+        AppState {
+            db,
+            config,
+            verifier,
+            pixel_senders,
+            rendered_images,
+        }
+    }
+}
+
+/// A statically initialized slice that holds all image data
 #[derive(Debug)]
 pub struct RenderedImages {
     images: Box<[RenderedImage]>,
@@ -83,36 +119,43 @@ impl RenderedImage {
     }
 }
 
-/// Shared application state stored on the Axum router.
-#[derive(Clone, Debug)]
-pub struct AppState {
-    pub db: DatabaseConnection,
-    pub config: ServerConfig,
-    /// The public key that's used to verify the authenticity of signed identity UUIDs.
-    pub verifier: VerifyingKey,
+/// App state that holds sender the pixel receivers for the various
+#[derive(Debug)]
+pub struct UpdatedPixels {
+    /// All broadcast channel receivers, one for each floor.
+    ///
+    /// These are used in the websocket pixel updaters, where each websocket instance creates its
+    /// own subscription.
+    receivers: Vec<broadcast::Receiver<Pixel>>,
 
-    /// All mpsc senders for the various workers.
-    pub pixel_senders: PixelSenders,
-
-    pub rendered_images: Arc<RenderedImages>,
+    /// The UNIX timestamp of the last full render per floor.
+    last_renders: Vec<Arc<AtomicU64>>,
 }
 
-impl AppState {
-    /// Create a new application state bundle.
+impl UpdatedPixels {
+    /// Create a new [`RenderedImages`] instance with empty images for all floors.
     pub fn new(
-        db: DatabaseConnection,
-        config: ServerConfig,
-        verifier: VerifyingKey,
-        pixel_senders: PixelSenders,
-        rendered_images: Arc<RenderedImages>,
+        receivers: Vec<broadcast::Receiver<Pixel>>,
+        last_renders: Vec<Arc<AtomicU64>>,
     ) -> Self {
-        AppState {
-            db,
-            config,
-            verifier,
-            pixel_senders,
-            rendered_images,
+        Self {
+            receivers,
+            last_renders,
         }
+    }
+
+    // Return the broadcast receiver for a specific floor to subscribe to it.
+    pub fn get_floor_receiver(&self, floor: usize) -> Option<&broadcast::Receiver<Pixel>> {
+        self.receivers.get(floor)
+    }
+
+    // Return the image for a specific floor.
+    //
+    // Returns `None` if the requested floor doesn't exist.
+    pub fn get_last_floor_render(&self, floor: usize) -> Option<u64> {
+        self.last_renders
+            .get(floor)
+            .map(|v| (*v).load(Ordering::SeqCst))
     }
 }
 
@@ -121,13 +164,13 @@ impl AppState {
 pub struct PixelSenders {
     /// The mpsc Senders to the image renderer.
     ///
-    /// Each story/canvas has its own channel
-    pub render_senders: Vec<Sender<Pixel>>,
+    /// Each floor has its own channel
+    pub render_senders: Vec<mpsc::Sender<Pixel>>,
 
-    /// The mpsc sender to the pixel update bulker.
+    /// The broadcast Senders for the webhook worker.
     ///
-    /// Payload has the form of (floor, Pixel)
-    pub bulker_sender: Sender<(u8, Pixel)>,
+    /// Each floor has its own channel
+    pub update_senders: Vec<broadcast::Sender<Pixel>>,
 
     /// A copy of the canvas config for early validation of pixel setting validity.
     pub canvas_config: CanvasConfig,
@@ -163,11 +206,22 @@ impl PixelSenders {
             .get(floor as usize)
             .wrap_err("Got invalid floor. This error is unexpected")?;
 
+        let update_sender = self
+            .update_senders
+            .get(floor as usize)
+            .wrap_err("Got invalid floor. This error is unexpected")?;
+
+        let pixel = Pixel::new(x, y, color);
+
         // Send the pixel. This may block due to backpressure.
         render_sender
-            .send((x, y, color))
+            .send(pixel)
             .await
             .expect("Failed to send pixel to render sender. Render thread must've died.");
+
+        // Broadcast the pixel to all update websockets of this floor.
+        // Sending only fails if nobody is subscribed, which is fine.
+        let _ = update_sender.send(pixel);
 
         // TODO: Do this once the bulk updater exists
         // Send the pixel to the pixel bulk updater. This may block due to backpressure.
