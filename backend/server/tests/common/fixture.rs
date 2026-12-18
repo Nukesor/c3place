@@ -6,13 +6,12 @@ use crate::common::prelude::*;
 /// Helper function to create a registered identity.
 pub async fn create_identity(ctx: &TestContext) -> Result<TestIdentity> {
     let identity = TestIdentity::new(ctx);
-    success!(ctx.register_identity(&identity.register_request()).await);
+    identity.register().await?;
     Ok(identity)
 }
 
 /// Helper function to create a group, which the given identity becomes a member of.
-pub async fn create_test_group(ctx: &TestContext, identity: &TestIdentity) -> Result<Group> {
-    let request = make_create_group_request();
-    let group = success!(ctx.create_group(identity, &request).await).json::<Group>();
+pub async fn create_test_group(identity: &TestIdentity) -> Result<Group> {
+    let group = identity.client.create_group(&random_group_name()).await?;
     Ok(group)
 }

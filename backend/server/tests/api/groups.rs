@@ -1,4 +1,3 @@
-use api_types::{Group, UpdateGroupProfile};
 use color_eyre::Result;
 use rstest::*;
 
@@ -14,14 +13,14 @@ mod groups_create {
 
         let identity = create_identity(&ctx).await?;
 
-        let request = make_create_group_request();
-        let group = success!(ctx.create_group(&identity, &request).await).json::<Group>();
+        let name = random_group_name();
+        let group = identity.client.create_group(&name).await?;
 
-        assert_eq!(group.name, request.name);
+        assert_eq!(group.name, name);
         assert!(!group.id.is_nil());
 
         // The identity is now part of the group.
-        let current_group = success!(ctx.get_my_group(&identity.token()).await).json::<Group>();
+        let current_group = identity.client.get_current_group().await?;
         assert_eq!(current_group, group);
 
         ctx.cleanup().await
@@ -37,11 +36,11 @@ mod groups_create {
 
         let identity = TestIdentity::new(&ctx);
 
-        let request = make_create_group_request();
-        expect_code!(ctx.create_group(&identity, &request).await, 401);
+        let result = identity.client.create_group(&random_group_name()).await;
+        expect_code(result, 401);
 
         // No group has been created.
-        let groups = success!(ctx.list_groups().await).json::<Vec<Group>>();
+        let groups = ctx.client.list_groups().await?;
         assert!(groups.is_empty());
 
         ctx.cleanup().await
@@ -56,23 +55,22 @@ mod groups_create {
 
         // Create an identity with an associated group.
         let identity = create_identity(&ctx).await?;
-        let group = create_test_group(&ctx, &identity).await?;
+        let group = create_test_group(&identity).await?;
 
         // Try to create another group.
-        let request = make_create_group_request();
-        expect_code!(ctx.create_group(&identity, &request).await, 409);
+        let result = identity.client.create_group(&random_group_name()).await;
+        expect_code(result, 409);
 
         // The identity is still part of its first group and no second group exists.
-        let current_group = success!(ctx.get_my_group(&identity.token()).await).json::<Group>();
+        let current_group = identity.client.get_current_group().await?;
         assert_eq!(current_group, group);
-        let groups = success!(ctx.list_groups().await).json::<Vec<Group>>();
+        let groups = ctx.client.list_groups().await?;
         assert_eq!(groups, vec![group]);
 
-        success!(ctx.leave_group(&identity.token()).await);
+        identity.client.leave_current_group().await?;
 
         // Now try to create another group, again, which should now work
-        let request = make_create_group_request();
-        expect_code!(ctx.create_group(&identity, &request).await, 201);
+        identity.client.create_group(&random_group_name()).await?;
 
         ctx.cleanup().await
     }
@@ -84,15 +82,14 @@ mod groups_create {
         let ctx = test_context.await;
 
         let identity = create_identity(&ctx).await?;
-        let group = create_test_group(&ctx, &identity).await?;
+        let group = create_test_group(&identity).await?;
 
         let other_identity = create_identity(&ctx).await?;
-        let mut request = make_create_group_request();
-        request.name = format!("  {}  ", group.name.to_uppercase());
-        expect_code!(ctx.create_group(&other_identity, &request).await, 409);
+        let name = format!("  {}  ", group.name.to_uppercase());
+        expect_code(other_identity.client.create_group(&name).await, 409);
 
         // The second identity is still in no group.
-        expect_code!(ctx.get_my_group(&other_identity.token()).await, 404);
+        expect_code(other_identity.client.get_current_group().await, 404);
 
         ctx.cleanup().await
     }
@@ -107,9 +104,9 @@ mod groups_list {
         let ctx = test_context.await;
 
         let identity = create_identity(&ctx).await?;
-        let group = create_test_group(&ctx, &identity).await?;
+        let group = create_test_group(&identity).await?;
 
-        let groups = success!(ctx.list_groups().await).json::<Vec<Group>>();
+        let groups = ctx.client.list_groups().await?;
         assert_eq!(groups, vec![group]);
 
         ctx.cleanup().await
@@ -125,11 +122,11 @@ mod groups_get {
         let ctx = test_context.await;
 
         let identity = create_identity(&ctx).await?;
-        let group = create_test_group(&ctx, &identity).await?;
+        let group = create_test_group(&identity).await?;
         let other_identity = create_identity(&ctx).await?;
-        let other_group = create_test_group(&ctx, &other_identity).await?;
+        let other_group = create_test_group(&other_identity).await?;
 
-        let fetched = success!(ctx.get_group(other_group.id).await).json::<Group>();
+        let fetched = ctx.client.get_group(other_group.id).await?;
         assert_eq!(fetched, other_group);
         assert_ne!(fetched, group);
 
@@ -147,17 +144,17 @@ mod groups_update {
         let ctx = test_context.await;
 
         let identity = create_identity(&ctx).await?;
-        let group = create_test_group(&ctx, &identity).await?;
+        let group = create_test_group(&identity).await?;
 
         let new_name = random_group_name();
-        let request = UpdateGroupProfile {
-            name: Some(format!("  {new_name} ")),
-        };
-        let updated = success!(ctx.update_my_group(&identity, &request).await).json::<Group>();
+        let updated = identity
+            .client
+            .update_profile(Some(&format!("  {new_name} ")))
+            .await?;
         assert_eq!(updated.id, group.id);
         assert_eq!(updated.name, new_name);
 
-        let fetched = success!(ctx.get_group(group.id).await).json::<Group>();
+        let fetched = ctx.client.get_group(group.id).await?;
         assert_eq!(fetched, updated);
 
         ctx.cleanup().await
