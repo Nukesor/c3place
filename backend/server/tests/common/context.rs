@@ -4,7 +4,7 @@ use std::{
 };
 
 use axum_test::TestServer;
-use c3place::{init_app_state, init_workers, routes};
+use c3place::{Channels, init_app_state, init_channels, init_workers, routes};
 use color_eyre::{Result, eyre::Context};
 use rstest::*;
 use sea_orm::DatabaseConnection;
@@ -14,7 +14,6 @@ use shared::{
     install_test_tracing,
 };
 use tempfile::{TempDir, tempdir};
-use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::common::database::{clone_db_from_template, teardown_test_db};
@@ -70,19 +69,20 @@ pub async fn test_context() -> TestContext {
     let (database_url, db_name) = init_test_database().await.unwrap();
     config.database_url = database_url;
 
-    // Create a new mpsc channel for the pixel bulker, which bulks updates of pixels for sending
-    // them to clients.
-    let (bulker_sender, bulker_receiver) = mpsc::channel(10000);
-    // The receivers for the mpsc channels that will go to the [`Renderer`] workers.
-    let mut render_receivers = Vec::new();
+    let Channels {
+        render_receivers,
+        render_senders,
+        update_receivers: _update_receivers,
+        update_senders,
+    } = init_channels(config.canvas.floor_count);
 
-    let app_state = init_app_state(&config, &mut render_receivers, bulker_sender)
+    let app_state = init_app_state(&config, render_senders, update_senders)
         .await
         .wrap_err("Failed to initialize app state")
         .unwrap();
 
     // Start the workers
-    init_workers(&config, &app_state, bulker_receiver, render_receivers)
+    init_workers(&config, &app_state, render_receivers)
         .await
         .expect("Failed to start workers");
 

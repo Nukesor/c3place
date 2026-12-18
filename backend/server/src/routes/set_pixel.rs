@@ -70,7 +70,7 @@ pub async fn pixel_setting_ws_handler(
         String::from("Unknown browser")
     };
 
-    debug!("`{user_agent}` at {addr} connected.");
+    debug!("Pixel setter WS: `{user_agent}` at {addr} connected.");
 
     // Finalize the upgrade process by returning upgrade callback.
     ws.on_upgrade(move |socket| {
@@ -103,12 +103,12 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
 
     // Begin the message processing loop.
     loop {
-        // Got nothing while receiving, continue and try again.
+        // If we get `None` the stream has closed.
         let Some(msg) = ctx.socket.recv().await else {
-            continue;
+            return;
         };
 
-        // Handle the case that the client disconnected
+        // Handle the case that the client disconnected unexpectedly
         let Ok(message) = msg else {
             println!("client {addr} abruptly disconnected");
             return;

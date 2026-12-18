@@ -1,13 +1,14 @@
 use std::{net::SocketAddr, sync::Arc};
 
+use api_types::Pixel;
 use c3place_db::connect_and_migrate;
 use color_eyre::Result;
 use shared::{config::Config, eyre_prelude::*, identity::read_verifying_key, log_prelude::*};
-use tokio::sync::mpsc::{self, Receiver, Sender};
+use tokio::sync::{broadcast, mpsc};
 
 use crate::{
     state::{AppState, PixelSenders, RenderedImages},
-    workers::render::{Pixel, Renderer},
+    workers::render::Renderer,
 };
 
 pub mod api;
@@ -37,16 +38,19 @@ pub(crate) mod route_prelude {
 
 /// Start the HTTP server with the given config and optional bind overrides.
 pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> Result<()> {
-    // Create a new mpsc channel for the pixel bulker, which bulks updates of pixels for sending
-    // them to clients.
-    let (bulker_sender, bulker_receiver) = mpsc::channel(10000);
+    let Channels {
+        render_receivers,
+        render_senders,
+        // The first receivers are simply dropped.
+        // Further receivers are created on-demand whenever a new pixel update websocket is opened.
+        update_receivers: _update_receivers,
+        update_senders,
+    } = init_channels(config.canvas.floor_count);
 
-    // The receivers for the mpsc channels that will go to the [`Renderer`] workers.
-    let mut render_receivers = Vec::new();
-    let app_state = init_app_state(&config, &mut render_receivers, bulker_sender).await?;
+    let app_state = init_app_state(&config, render_senders, update_senders).await?;
 
     // Start the workers
-    init_workers(&config, &app_state, bulker_receiver, render_receivers)
+    init_workers(&config, &app_state, render_receivers)
         .await
         .wrap_err("Failed to start workers")?;
 
@@ -71,43 +75,70 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
     .wrap_err("Serving axum failed")
 }
 
+/// Very temporary struct to clean up the channel initialization handling a bit.
+pub struct Channels {
+    pub render_senders: Vec<mpsc::Sender<Pixel>>,
+    pub render_receivers: Vec<mpsc::Receiver<Pixel>>,
+
+    pub update_senders: Vec<broadcast::Sender<Pixel>>,
+    pub update_receivers: Vec<broadcast::Receiver<Pixel>>,
+}
+
+pub fn init_channels(floor_count: usize) -> Channels {
+    // Channels for the render worker
+    let mut render_senders = Vec::new();
+    let mut render_receivers = Vec::new();
+
+    // Broadcast channels for the pixel websocket workers.
+    let mut update_senders = Vec::new();
+    let mut update_receivers = Vec::new();
+
+    for _ in 0..floor_count {
+        // Create a new channel per floor for the renderer
+        let (sx, rx) = mpsc::channel(10000);
+        render_senders.push(sx);
+        render_receivers.push(rx);
+
+        // Create a new broadcast channel per floor for the renderer
+        let (sx, rx) = broadcast::channel(5000);
+        update_senders.push(sx);
+        update_receivers.push(rx);
+    }
+
+    Channels {
+        render_receivers,
+        render_senders,
+        update_receivers,
+        update_senders,
+    }
+}
+
 pub async fn init_app_state(
     config: &Config,
-    render_receivers: &mut Vec<Receiver<Pixel>>,
-    bulker_sender: Sender<(u8, Pixel)>,
+    render_senders: Vec<mpsc::Sender<Pixel>>,
+    update_senders: Vec<broadcast::Sender<Pixel>>,
 ) -> Result<AppState> {
     let db = connect_and_migrate(&config.database_url)
         .await
         .wrap_err("Failed to connect to database")?;
 
-    let verifying_key = read_verifying_key(&config.verifying_key)
+    let verifier = read_verifying_key(&config.verifying_key)
         .wrap_err("Failed to read public signature verification key")?;
 
     // Initialize the global image state
     let rendered_images = Arc::new(RenderedImages::new(config.canvas.floor_count));
 
-    // Initialize the mpsc channel for sending/receiving pixel updates.
-    // The receivers are added to the passed vector, so that they may be used in the worker
-    // initialization.
-    let mut render_senders = Vec::new();
-    for _ in 0..config.canvas.floor_count {
-        // Create a new channel per canvas for the renderer
-        let (sx, rx) = mpsc::channel(10000);
-        render_senders.push(sx);
-        render_receivers.push(rx);
-    }
-
-    let pixel_sender = PixelSenders {
+    let pixel_senders = PixelSenders {
         render_senders,
-        bulker_sender,
+        update_senders,
         canvas_config: config.canvas.clone(),
     };
 
     Ok(AppState::new(
         db,
         config.server.clone(),
-        verifying_key,
-        pixel_sender,
+        verifier,
+        pixel_senders,
         rendered_images,
     ))
 }
@@ -116,8 +147,7 @@ pub async fn init_app_state(
 pub async fn init_workers(
     config: &Config,
     app_state: &AppState,
-    _bulker_receiver: Receiver<(u8, Pixel)>,
-    render_receivers: Vec<Receiver<Pixel>>,
+    render_receivers: Vec<mpsc::Receiver<Pixel>>,
 ) -> Result<()> {
     // Initialize all canvas logic
     for (floor, receiver) in render_receivers.into_iter().enumerate() {

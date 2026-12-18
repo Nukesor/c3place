@@ -17,8 +17,11 @@ use tokio::{
 };
 use uuid::Uuid;
 
+const WRITERS: usize = 4000;
+const LISTENERS: usize = 10000;
+
 /// Simulate many clients that continuously set random pixels.
-#[tokio::main(flavor = "multi_thread", worker_threads = 16)]
+#[tokio::main(flavor = "multi_thread", worker_threads = 48)]
 async fn main() -> Result<()> {
     install_tracing("RUST_LOG").wrap_err("Failed to initialize logging.")?;
 
@@ -30,7 +33,7 @@ async fn main() -> Result<()> {
         .wrap_err("Failed to read public signature verification key")?;
 
     let mut identities = Vec::new();
-    for _ in 0..4000 {
+    for _ in 0..WRITERS {
         let (uuid, signature) =
             create_identity(&signer).wrap_err("Failed to create signed identity")?;
         let client = ApiClient::new(base_url.clone(), None);
@@ -51,6 +54,10 @@ async fn main() -> Result<()> {
             identity,
             config.canvas.clone(),
         ));
+    }
+
+    for _ in 0..LISTENERS {
+        clients.spawn(run_socket_client(base_url.clone(), config.canvas.clone()));
     }
 
     // Show any client errors
@@ -103,5 +110,22 @@ async fn run_chaos_client(base_url: String, identity: Uuid, canvas: CanvasConfig
                 }
             }
         }
+    }
+}
+
+/// Receive a stream of pixel updates.
+async fn run_socket_client(base_url: String, canvas: CanvasConfig) -> Result<()> {
+    let client = ApiClient::new(base_url, None);
+    let mut socket = client
+        .connect_pixel_update_socket(random_range(0..canvas.floor_count))
+        .await
+        .wrap_err("Failed to open pixel updater websocket")?;
+
+    // Just receive updates.
+    loop {
+        socket
+            .next_update()
+            .await
+            .wrap_err("Failed to get pixel update")?;
     }
 }

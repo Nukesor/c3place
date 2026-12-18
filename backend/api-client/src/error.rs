@@ -19,6 +19,13 @@ pub enum ApiError {
     Network(String),
     /// A deserialization/decoding error.
     Decode(String),
+    /// The server reported an error on a websocket connection.
+    Socket {
+        /// The error message
+        message: String,
+        /// The underlying error on the server side.
+        source_error: String,
+    },
 }
 
 impl ApiError {
@@ -67,6 +74,10 @@ impl Display for ApiError {
             ApiError::Status { message, .. } => write!(f, "{message}"),
             ApiError::Network(msg) => write!(f, "Network error: {msg}"),
             ApiError::Decode(msg) => write!(f, "Failed to decode response: {msg}"),
+            ApiError::Socket {
+                message,
+                source_error,
+            } => write!(f, "{message}: {source_error}"),
         }
     }
 }
