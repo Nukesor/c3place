@@ -15,6 +15,7 @@ dev = []
 [dependencies]
 anyhow = "1.0.105"
 api-client = { path = "../backend/api-client" }
+bytes = "1.12.2"
 dioxus = { version = "0.7", features = ["router", "web"] }
 gloo-storage = "0.4"
 js-sys = "0.3"
