@@ -15,3 +15,11 @@ ssh root@<ip> ./install-arch.sh
 ```
 
 This will also reboot the server and run cloud-init afterwards.
+
+You'll probably have to remove the host from your `.ssh/known_hosts` because it will have a new fingerprint after the arch installation.
+
+After the reboot, run the script that configures postgres, a firewall, backend systemd service etc.:
+```sh
+scp -r deploy arch@<ip>:
+ssh -t arch@<ip> sudo /home/arch/deploy/configure-arch.sh
+```

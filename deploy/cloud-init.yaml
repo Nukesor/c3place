@@ -5,10 +5,14 @@ vendor_data:
 ssh_pwauth: false
 disable_root: true
 users:
+  # this will have the ssh pubkey from the hetzner console
   - default
+  # the default user is called "arch" so with this we enable sudo
+  # and set a password for the default user
   - name: arch
     sudo: "ALL=(ALL) ALL"
     lock_passwd: false
+    # ask rafael for the password :)
     hashed_passwd: "$6$tC5hgsx8F/lc9K3J$1b/hFdRvNrXhjzOlUWG9qYuwz.59nmal/Je5pvqld8fJqCdc7O6ViMy5d9IdWo9oRwR6rPW1yKpljhWZWl4V3/"
 write_files:
   - path: /etc/ssh/sshd_config.d/99-hardening.conf
