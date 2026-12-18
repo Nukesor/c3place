@@ -7,7 +7,7 @@ use rand::random_range;
 use shared::{
     config::{CanvasConfig, Config},
     eyre_prelude::*,
-    identity::{create_identity, read_signing_key, signature_to_base64},
+    identity::{SigningKey, create_identity, read_signing_key, signature_to_base64},
     log_prelude::*,
     tracing::install_tracing,
 };
@@ -15,7 +15,6 @@ use tokio::{
     task::JoinSet,
     time::{interval, sleep},
 };
-use uuid::Uuid;
 
 const WRITERS: usize = 4000;
 const LISTENERS: usize = 10000;
@@ -32,30 +31,17 @@ async fn main() -> Result<()> {
     let signer = read_signing_key(&config.signing_key.wrap_err("Signing key must be set")?)
         .wrap_err("Failed to read public signature verification key")?;
 
-    let mut identities = Vec::new();
-    for _ in 0..WRITERS {
-        let (uuid, signature) =
-            create_identity(&signer).wrap_err("Failed to create signed identity")?;
-        let client = ApiClient::new(base_url.clone(), None);
-
-        client
-            .register_identity(uuid, &signature_to_base64(&signature))
-            .await
-            .wrap_err("Failed to register signature")?;
-
-        identities.push(uuid);
-    }
-
-    // Run all clients in parallel
+    // Run all writer clients in parallel
     let mut clients = JoinSet::new();
-    for identity in identities {
+    for _ in 0..WRITERS {
         clients.spawn(run_chaos_client(
             base_url.clone(),
-            identity,
+            signer.clone(),
             config.canvas.clone(),
         ));
     }
 
+    // Run all listener clients in parallel
     for _ in 0..LISTENERS {
         clients.spawn(run_socket_client(base_url.clone(), config.canvas.clone()));
     }
@@ -76,7 +62,22 @@ async fn main() -> Result<()> {
 const INTERVAL: u64 = 5;
 
 /// Set a random pixel on a random floor every few seconds as the given identity.
-async fn run_chaos_client(base_url: String, identity: Uuid, canvas: CanvasConfig) -> Result<()> {
+async fn run_chaos_client(
+    base_url: String,
+    signer: SigningKey,
+    canvas: CanvasConfig,
+) -> Result<()> {
+    // Create and register a new identity
+    let (identity, signature) =
+        create_identity(&signer).wrap_err("Failed to create signed identity")?;
+    let client = ApiClient::new(base_url.clone(), None);
+
+    client
+        .register_identity(identity, &signature_to_base64(&signature))
+        .await
+        .wrap_err("Failed to register signature")?;
+
+    // Start sending pixels as the registered identity.
     let client = ApiClient::new(base_url, Some(identity.to_string()));
     let mut socket = client
         .connect_pixel_socket()
@@ -123,9 +124,11 @@ async fn run_socket_client(base_url: String, canvas: CanvasConfig) -> Result<()>
 
     // Just receive updates.
     loop {
-        socket
+        #[allow(unused_variables)]
+        let message = socket
             .next_update()
             .await
             .wrap_err("Failed to get pixel update")?;
+        //println!("Got pixel update: {:?}", message);
     }
 }
