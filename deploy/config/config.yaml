@@ -1,0 +1,6 @@
+database_url: "postgres:///c3place?host=/run/postgresql&user=arch&sslmode=disable"
+server:
+  base_url: "https://c3place.de"
+  host: "127.0.0.1"
+  port: 3000
+verifying_key: /etc/c3place/signing_key.pub

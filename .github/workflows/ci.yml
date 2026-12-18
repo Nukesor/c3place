@@ -86,6 +86,15 @@ jobs:
           tool: just,taplo,biome,dioxus-cli
       - run: just check
 
+  deploy-lint:
+    name: Deploy linting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          shopt -s globstar nullglob
+          shellcheck deploy/**/*.sh
+
   frontend-build:
     name: Frontend build
     runs-on: ubuntu-latest
