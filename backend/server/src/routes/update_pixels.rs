@@ -14,7 +14,7 @@ use axum_extra::{TypedHeader, headers};
 use futures::FutureExt;
 use shared::log_prelude::*;
 use tokio::{
-    sync::broadcast,
+    sync::broadcast::{self, error::TryRecvError},
     time::{Instant, sleep},
 };
 
@@ -133,13 +133,14 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
 
         // Send the pixel updates as a u64 byte-compacted byte array.
         let mut updates = Vec::new();
-        while let Some(access) = ctx.update_receiver.recv().now_or_never() {
+        loop {
             // Handle the case that the broadcast channel overflowed and this receiver lagged
             // behind. In that case, we return an error and close the websocket.
             //
             // The client is then expected to do a full resync and re-open the socket.
-            let pixel = match access {
+            let pixel = match ctx.update_receiver.try_recv() {
                 Ok(pixel) => pixel,
+                Err(TryRecvError::Empty) => break,
                 Err(error) => {
                     let _ = send_error(
                         &mut ctx,
