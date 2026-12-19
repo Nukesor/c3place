@@ -23,3 +23,9 @@ After the reboot, run the script that configures postgres, a firewall, backend s
 scp -r deploy arch@<ip>:
 ssh -t arch@<ip> sudo /home/arch/deploy/configure-arch.sh
 ```
+
+Afterwards, you can run the deployment script anytime to deploy the version currently checked out on your local machine:
+
+```sh
+deploy/deploy.sh <host>
+```
