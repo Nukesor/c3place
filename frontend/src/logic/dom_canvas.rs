@@ -1,5 +1,9 @@
 use anyhow::anyhow;
-use api_client::{ApiResult, pixel::PixelSocket, types::Palette};
+use api_client::{
+    ApiResult,
+    pixel::PixelSocket,
+    types::{Palette, Pixel},
+};
 use bytes::Bytes;
 use dioxus::{html::geometry::ClientPoint, prelude::*, web::WebEventExt};
 use wasm_bindgen::JsCast;
@@ -94,6 +98,25 @@ impl DOMCanvas {
         context
             .draw_image_with_image_bitmap(image, 0.0, 0.0)
             .unwrap();
+    }
+
+    /// Bulk-update some of pixels on the canvas.
+    pub fn update_canvas_pixels(&self, pixels: Vec<Pixel>) {
+        let Some(canvas) = &*self.element.read() else {
+            return;
+        };
+
+        let context = canvas
+            .get_context("2d")
+            .unwrap()
+            .unwrap()
+            .dyn_into::<web_sys::CanvasRenderingContext2d>()
+            .unwrap();
+
+        for pixel in pixels {
+            context.set_fill_style_str(&pixel.color.as_web_hex_string());
+            context.fill_rect(pixel.x.into(), pixel.y.into(), 1.0, 1.0);
+        }
     }
 
     pub fn set_canvas_pixel(
