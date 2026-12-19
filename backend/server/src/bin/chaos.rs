@@ -115,6 +115,9 @@ async fn run_chaos_client(
     signer: SigningKey,
     canvas: CanvasConfig,
 ) -> Result<()> {
+    // Start at a random second, so that the clients don't all send at the same time.
+    sleep(Duration::from_secs(random_range(0..INTERVAL))).await;
+
     // Create and register a new identity
     let (identity, signature) =
         create_identity(&signer).wrap_err("Failed to create signed identity")?;
@@ -131,9 +134,6 @@ async fn run_chaos_client(
         .connect_pixel_socket()
         .await
         .wrap_err_with(|| format!("Failed to open websocket for identity {identity}"))?;
-
-    // Start at a random second, so that the clients don't all send at the same time.
-    sleep(Duration::from_secs(random_range(0..INTERVAL))).await;
 
     let (width, height) = canvas.dimensions();
     let mut ticker = interval(Duration::from_secs(INTERVAL));

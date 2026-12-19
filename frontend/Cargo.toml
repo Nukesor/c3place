@@ -18,6 +18,7 @@ api-client = { path = "../backend/api-client" }
 bytes = "1.12.2"
 dioxus = { version = "0.7", features = ["router", "web"] }
 gloo-storage = "0.4"
+gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3"
 tracing = "0.1.44"
 uuid = { version = "1.29", features = ["js", "serde", "v4"] }
