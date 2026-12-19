@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, ops::ControlFlow};
+use std::{net::SocketAddr, ops::ControlFlow, time::Duration};
 
 use api_types::{SetPixelRequest, SetPixelResponse};
 use axum::{
@@ -11,9 +11,64 @@ use axum::{
 };
 use axum_extra::{TypedHeader, headers};
 use c3place_db::models;
-use shared::log_prelude::*;
+use shared::{config::RateLimitConfig, log_prelude::*};
+use tokio::time::Instant;
 
 use crate::state::PixelSenders;
+
+pub struct RateLimitEntry {
+    /// This single timestamp represents the last time a pixel has been set, but considering the
+    /// available pixel contingent.
+    ///
+    /// I.e. Consider a client may have a contingent of 10 pixels with 1 pixel every 5 seconds.
+    /// The client hasn't set any pixels yet and sets a single pixel.
+    /// The `contingent_timer` will then be set to the value of
+    /// `now() - ((10 - 1) * 5 seconds)` or `now() - 45seconds`.
+    ///
+    /// This allows us to keep track of the contingent in a single value over time.
+    pub contingent_timer: Instant,
+
+    /// The amount of requests a client sent since they set the last pixel.
+    /// We keep track of this, as we want to discourage clients to spam requests to game the system
+    /// and set pixels to the milli-second for tiny advantages.
+    pub requests_since_last_pixel: usize,
+}
+
+impl RateLimitEntry {
+    /// Return the amount of pixels a user may set.
+    pub fn get_contingent(&self, config: &RateLimitConfig) -> u64 {
+        let elapsed_secs = self.contingent_timer.elapsed().as_secs();
+
+        (elapsed_secs / config.seconds_per_pixel).min(config.contingent)
+    }
+
+    /// Update the timer based on the amount of set pixels.
+    pub fn update_timer(&mut self, config: &RateLimitConfig, pixels: u64) {
+        let contingent = self.get_contingent(config);
+
+        if contingent == config.contingent {
+            // The last set pixel has been set some time ago, so we reset the contingent_timer to a
+            // relative date from now.
+            self.contingent_timer = Instant::now()
+                - Duration::from_secs(config.seconds_per_pixel * (config.contingent - pixels))
+        } else {
+            // If we got a full contingent, we're still somewhere in the last
+            // `SECS_PER_PIXEL * CONTINGENT` seconds. To keep things accurate, we just move the time
+            // pointer forward by the amount of set pixels.
+            self.contingent_timer += Duration::from_secs(config.seconds_per_pixel * pixels)
+        }
+    }
+    /// If a client spams messages, they get an accumulative timeout.
+    pub fn timeout(&mut self, config: &RateLimitConfig) {
+        if self.contingent_timer.elapsed().as_millis() > 0 {
+            // It's the first timeout for this client
+            self.contingent_timer = Instant::now() + Duration::from_secs(config.timout_seconds)
+        } else {
+            // They already have a timeout and we just add on top of it.
+            self.contingent_timer += Duration::from_secs(config.timout_seconds)
+        }
+    }
+}
 
 /// All context that we need during a single websocket connection.
 struct WebSocketContext {
@@ -22,6 +77,8 @@ struct WebSocketContext {
     // TODO: Per identity rate limiting.
     _identity: models::identity::Model,
     pixel_sender: PixelSenders,
+    ///// The global rate limit cache
+    //rate_limits: HashMap<Uuid, RateLimitEntry>,
 }
 
 async fn send_error(
@@ -178,6 +235,8 @@ async fn process_request(
     if let Err(error) = ctx.pixel_sender.set_pixel(floor, x, y, color).await {
         send_error(ctx, "Failed to set pixel", error).await?
     }
+
+    //let now = Timestamp::now().as_millisecond();
 
     ControlFlow::Continue(())
 }

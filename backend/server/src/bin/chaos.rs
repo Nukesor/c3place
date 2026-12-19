@@ -14,7 +14,7 @@ use shared::{
 };
 use tokio::{
     task::JoinSet,
-    time::{interval, sleep},
+    time::{Instant, sleep, sleep_until},
 };
 
 #[derive(Parser)]
@@ -139,28 +139,36 @@ async fn run_chaos_client(
         .wrap_err_with(|| format!("Failed to open websocket for identity {identity}"))?;
 
     let (width, height) = canvas.dimensions();
-    let mut ticker = interval(Duration::from_secs(INTERVAL));
 
     loop {
-        tokio::select! {
-            _ = ticker.tick() => {
-                let floor = random_range(0..canvas.floor_count) as u8;
-                let x = random_range(0..width) as u16;
-                let y = random_range(0..height) as u16;
-                let color = Palette::try_from(random_range(0..10)).unwrap();
+        let floor = random_range(0..canvas.floor_count) as u8;
+        let x = random_range(0..width) as u16;
+        let y = random_range(0..height) as u16;
+        let color = Palette::try_from(random_range(0..10)).unwrap();
 
-                socket
-                    .set_pixel(floor, x, y, color)
-                    .await
-                    .wrap_err_with(|| format!("Failed to send pixel for identity {identity}"))?;
-            }
-            response = socket.next_response() => {
-                match response.wrap_err("Failed to read websocket response")? {
-                    Some(SetPixelResponse::Success) => {}
-                    Some(response) => warn!("Identity {identity} got response: {response:?}"),
-                    None => bail!("Websocket was closed"),
+        socket
+            .set_pixel(floor, x, y, color)
+            .await
+            .wrap_err_with(|| format!("Failed to send pixel for identity {identity}"))?;
+
+        let response = socket.next_response().await;
+        match response.wrap_err("Failed to read websocket response")? {
+            Some(SetPixelResponse::Success {
+                contingent,
+                next_pixel,
+            }) => {
+                // We can still set some pixels, do so right away.
+                if contingent > 0 {
+                    continue;
+                }
+
+                // Wait until the next pixel can be set.
+                if let Some(wait) = next_pixel {
+                    sleep_until(Instant::now() + Duration::from_millis(wait)).await;
                 }
             }
+            Some(response) => warn!("Identity {identity} got response: {response:?}"),
+            None => bail!("Websocket was closed"),
         }
     }
 }
