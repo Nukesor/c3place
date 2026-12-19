@@ -1,9 +1,12 @@
+use std::time::Duration;
+
 use api_client::{ApiResult, pixel::PixelSocket, types::Palette};
 use dioxus::{
     html::{geometry::ClientPoint, input_data::MouseButton},
     prelude::*,
     web::WebEventExt,
 };
+use gloo_timers::future::sleep;
 
 use crate::{
     logic::{
@@ -28,11 +31,49 @@ pub fn PaintedCanvas() -> Element {
     let pixel_socket =
         use_resource(move || api_call(|c| async move { c.connect_pixel_socket().await }));
 
+    let update_socket =
+        use_resource(move || api_call(|c| async move { c.connect_pixel_update_socket(1).await }));
+
     // Initial image to render on the canvas
-    let image = use_resource(|| async move {
+    let mut image = use_resource(|| async move {
         let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
 
         logic::dom_canvas::bytes_to_webp_image(&bytes).await
+    });
+
+    // TODO: Right now, the initial sync is slightly out-of-date.
+    // We need some kind of mechanism to either:
+    // - Pull all updates since last redraw
+    // - Pull a new image after some time **but** also correctly sync the pixel update stream with
+    //   that change. I.e. the updater socket might get some pixels that actually belong to the next
+    //   rendered image, but that image is pulled just a bit afterwards.
+    use_future(move || async move {
+        loop {
+            let socket = api_call(|c| async move { c.connect_pixel_update_socket(1).await }).await;
+            let mut socket = match socket {
+                Ok(socket) => socket,
+                Err(error) => {
+                    tracing::error!("Failed to connect update socket: {error}");
+                    sleep(Duration::from_secs(1)).await;
+                    continue;
+                }
+            };
+
+            loop {
+                match socket.next_update().await {
+                    Ok(Some(pixels)) => canvas.update_canvas_pixels(pixels),
+                    Ok(None) => break,
+                    Err(error) => {
+                        tracing::error!("Update socket failed, reloading canvas: {error}");
+                        break;
+                    }
+                }
+            }
+
+            // The connection is gone. Do a full reload.
+            image.restart();
+            sleep(Duration::from_secs(1)).await;
+        }
     });
 
     use_effect(move || canvas.set_canvas_image(image));

@@ -1,6 +1,7 @@
 use core::slice;
 use std::{ffi::c_void, mem::MaybeUninit};
 
+use image::ImageFormat;
 use libwebp_sys::{
     WebPConfig,
     WebPEncode,
@@ -169,6 +170,33 @@ impl Canvas {
         self.encode_region(0, 0, self.width, self.height)
     }
 
+    /// Replace the whole canvas with that of an encoded image.
+    ///
+    /// The image must have exactly the canvas dimensions, otherwise an error is returned.
+    /// For simplicity sake, the colors are **not** checked.
+    pub fn load_webp(&mut self, bytes: &[u8]) -> Result<()> {
+        let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP)
+            .wrap_err("Failed to decode webp image")?
+            .into_rgb8();
+
+        let (width, height) = (image.width() as usize, image.height() as usize);
+        if width != self.width || height != self.height {
+            bail!(
+                "The image dimension {width}x{height} doesn't match the canvas dimension: {}x{}",
+                self.width,
+                self.height,
+            );
+        }
+
+        // Iterate and load the pixels row by row.
+        for (target, source) in self.pixels.iter_mut().zip(image.pixels()) {
+            let [red, green, blue] = source.0;
+            *target = u32::from_be_bytes([0xFF, red, green, blue]);
+        }
+
+        Ok(())
+    }
+
     /// Encode a single chunk of the canvas as an image.
     pub fn encode_chunk(&mut self, chunk_x: usize, chunk_y: usize) -> Result<Vec<u8>> {
         if chunk_x >= self.tiles_amount_x {
@@ -283,5 +311,18 @@ mod test {
     pub fn render_canvas() {
         let mut canvas = Canvas::new(128, 3, 3, 75.0, 2);
         canvas.encode().expect("Failed to render the whole canvas");
+    }
+
+    // Make sure that an encoded canvas can be restored pixel-exact.
+    #[test]
+    pub fn encode_decode_roundtrip() {
+        let mut canvas = Canvas::new(128, 2, 2, 75.0, 2);
+        canvas.set_pixel(0, 0, 0xff73b94d).unwrap();
+        canvas.set_pixel(255, 255, 0xff010f00).unwrap();
+        let bytes = canvas.encode().unwrap();
+
+        let mut restored = Canvas::new(128, 2, 2, 75.0, 2);
+        restored.load_webp(&bytes).unwrap();
+        assert_eq!(restored.pixels, canvas.pixels);
     }
 }

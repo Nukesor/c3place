@@ -67,6 +67,10 @@ pub struct CanvasConfig {
     /// The amounts of tiles on the y-axis (height) of the canvas.
     pub tiles_amount_y: usize,
 
+    /// The location where full rendered images are placed.
+    #[serde(default)]
+    pub image_location: Option<PathBuf>,
+
     /// The amount of canvases that should exist.
     /// E.g. 1 canvas per story.
     pub floor_count: usize,
@@ -101,11 +105,32 @@ impl Default for CanvasConfig {
             tile_size: 128,
             tiles_amount_x: 15,
             tiles_amount_y: 10,
+            image_location: None,
             floor_count: 2,
             redraw_interval: 5,
             quality: 90.0,
             method: 4,
         }
+    }
+}
+
+impl CanvasConfig {
+    /// Get the location for a specific rendered image on a specific floor.
+    ///
+    /// Statically sets `self.image_location` on first query if it's not defined yet.
+    pub fn image_location(&mut self, floor: usize, id: i32) -> Result<PathBuf> {
+        let path = if let Some(path) = &self.image_location {
+            path.to_path_buf()
+        } else {
+            let path = dirs::cache_dir()
+                .wrap_err("Couldn't determine cache directory")?
+                .join("c3place")
+                .join("floors");
+            self.image_location = Some(path.clone());
+            path
+        };
+
+        Ok(path.join(floor.to_string()).join(format!("{id}.webp")))
     }
 }
 
