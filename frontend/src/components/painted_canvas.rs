@@ -6,6 +6,7 @@ use dioxus::{
     prelude::*,
     web::WebEventExt,
 };
+use dioxus_elements::geometry::WheelDelta;
 use gloo_timers::future::sleep;
 
 use crate::{
@@ -193,12 +194,22 @@ fn onpointerup(
     }
 }
 
+/// How much a single scrolled pixel, line or page zooms the canvas.
+const ZOOM_PER_PIXEL: f64 = 0.002;
+const ZOOM_PER_LINE: f64 = 0.07;
+const ZOOM_PER_PAGE: f64 = 0.7;
+
+/// The largest zoom step a single wheel event may cause to keeps touchpad ultra-zoom on the
+/// slightest touch.
+const MAX_ZOOM_STEP: f64 = 0.3;
+
 fn onwheel(e: Event<WheelData>, mut canvas: DOMCanvas) {
     let scale_delta = match e.delta() {
-        dioxus_elements::geometry::WheelDelta::Pixels(delta) => delta.y,
-        dioxus_elements::geometry::WheelDelta::Lines(delta) => delta.y * 0.02,
-        dioxus_elements::geometry::WheelDelta::Pages(delta) => delta.y * 0.5,
+        WheelDelta::Pixels(delta) => delta.y * ZOOM_PER_PIXEL,
+        WheelDelta::Lines(delta) => delta.y * ZOOM_PER_LINE,
+        WheelDelta::Pages(delta) => delta.y * ZOOM_PER_PAGE,
     };
+    let scale_delta = scale_delta.clamp(-MAX_ZOOM_STEP, MAX_ZOOM_STEP);
 
     canvas.zoom_by(scale_delta, e.client_coordinates());
 }
