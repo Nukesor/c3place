@@ -28,6 +28,9 @@ pub fn PaintedCanvas() -> Element {
     let pixel_socket =
         use_resource(move || api_call(|c| async move { c.connect_pixel_socket().await }));
 
+    let update_socket =
+        use_resource(move || api_call(|c| async move { c.connect_pixel_update_socket(1).await }));
+
     // Initial image to render on the canvas
     let image = use_resource(|| async move {
         let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
