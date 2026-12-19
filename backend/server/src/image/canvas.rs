@@ -1,6 +1,7 @@
 use core::slice;
 use std::{ffi::c_void, mem::MaybeUninit};
 
+use image::ImageFormat;
 use libwebp_sys::{
     WebPConfig,
     WebPEncode,
@@ -167,6 +168,33 @@ impl Canvas {
     /// Encode the whole canvas as a single image.
     pub fn encode(&mut self) -> Result<Vec<u8>> {
         self.encode_region(0, 0, self.width, self.height)
+    }
+
+    /// Replace the whole canvas with that of an encoded image.
+    ///
+    /// The image must have exactly the canvas dimensions, otherwise an error is returned.
+    /// For simplicity sake, the colors are **not** checked.
+    pub fn load_webp(&mut self, bytes: &[u8]) -> Result<()> {
+        let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP)
+            .wrap_err("Failed to decode webp image")?
+            .into_rgb8();
+
+        let (width, height) = (image.width() as usize, image.height() as usize);
+        if width != self.width || height != self.height {
+            bail!(
+                "The image dimension {width}x{height} doesn't match the canvas dimension: {}x{}",
+                self.width,
+                self.height,
+            );
+        }
+
+        // Iterate and load the pixels row by row.
+        for (target, source) in self.pixels.iter_mut().zip(image.pixels()) {
+            let [red, green, blue] = source.0;
+            *target = u32::from_be_bytes([0xFF, red, green, blue]);
+        }
+
+        Ok(())
     }
 
     /// Encode a single chunk of the canvas as an image.
