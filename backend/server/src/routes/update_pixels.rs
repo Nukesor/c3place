@@ -24,6 +24,9 @@ use crate::{route_prelude::*, state::PixelSenders};
 // TODO: Make configurable
 const UPDATE_INTERVAL: u64 = 500;
 
+/// How many messages the client is allowed to send per update interval.
+const MAX_MESSAGES_PER_INTERVAL: usize = 4;
+
 /// All context that we need during a single websocket connection.
 struct WebSocketContext {
     socket: WebSocket,
@@ -87,36 +90,62 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
     }
 
     // Begin the message processing loop.
+    //
+    // Incoming messages are handled first, before any pending pixel updates are sent.
     loop {
-        // There's no immediate incoming message.
-        //
-        // We can go ahead and send the next updates
-        let Some(response) = ctx.socket.recv().now_or_never() else {
-            let now = Instant::now();
+        let now = Instant::now();
 
-            // Send the pixel updates as a u64 byte-compacted byte array.
-            let mut updates = Vec::new();
-            while let Some(access) = ctx.update_receiver.recv().now_or_never() {
-                // Handle the case that the broadcast channel overflowed.
-                // In that case, we return an error and close the websocket.
-                //
-                // The client is then expected to do a full resync and re-open the socket.
-                let pixel = match access {
-                    Ok(pixel) => pixel,
-                    Err(error) => {
-                        let _ = send_error(
-                            &mut ctx,
-                            "Failed to get new updates, probably a timeout.",
-                            error,
-                        )
-                        .await;
-                        return;
-                    }
-                };
+        // Handle incoming messages.
+        // Incoming messages are rate-limited and we simply disconnect if too many arrive.
+        let mut received_messages = 0;
+        while let Some(response) = ctx.socket.recv().now_or_never() {
+            // Client disconnected
+            let Some(message) = response else {
+                return;
+            };
 
-                updates.extend(Pixel::into_u64(pixel).to_be_bytes());
+            // Handle the case that the client disconnected unexpectedly
+            let Ok(message) = message else {
+                debug!("Update websocket: client {addr} abruptly disconnected");
+                return;
+            };
+
+            // Stop the loop, if the client requested a close.
+            if process_message(message, &mut ctx).await.is_break() {
+                return;
             }
 
+            received_messages += 1;
+            if received_messages >= MAX_MESSAGES_PER_INTERVAL {
+                let _ = send_error(&mut ctx, "Shuttings socket down.", "Too many requests").await;
+                return;
+            }
+        }
+
+        // Send the pixel updates as a u64 byte-compacted byte array.
+        let mut updates = Vec::new();
+        while let Some(access) = ctx.update_receiver.recv().now_or_never() {
+            // Handle the case that the broadcast channel overflowed and this receiver lagged
+            // behind. In that case, we return an error and close the websocket.
+            //
+            // The client is then expected to do a full resync and re-open the socket.
+            let pixel = match access {
+                Ok(pixel) => pixel,
+                Err(error) => {
+                    let _ = send_error(
+                        &mut ctx,
+                        "Lagged behind the pixel updates, a full resync is required.",
+                        error,
+                    )
+                    .await;
+                    return;
+                }
+            };
+
+            updates.extend(Pixel::into_u64(pixel).to_be_bytes());
+        }
+
+        if !updates.is_empty() {
             // Send the pixel updates. Kill the socket if this fails.
             if ctx
                 .socket
@@ -127,34 +156,16 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
                 info!("Websocket updater: Sending an update failed. Killing socket");
                 return;
             };
+        }
 
-            // Wait a bit so that the updaters don't run in a hot loop.
-            let passed_millis = now.elapsed().as_millis() as u64;
-            if passed_millis < UPDATE_INTERVAL {
-                sleep(Duration::from_millis(UPDATE_INTERVAL - passed_millis)).await;
-            } else {
-                warn!(
-                    "Websocket updater: Pixel update response creation took more than specified timeout"
-                );
-            }
-
-            continue;
-        };
-
-        // Client disconnected
-        let Some(message) = response else {
-            return;
-        };
-
-        // Handle the case that the client disconnected unexpectedly
-        let Ok(message) = message else {
-            debug!("Update websocket: client {addr} abruptly disconnected");
-            return;
-        };
-
-        // Stop the loop, if the client requested a close.
-        if process_message(message, &mut ctx).await.is_break() {
-            return;
+        // Wait a bit so that the updaters don't run in a hot loop.
+        let passed_millis = now.elapsed().as_millis() as u64;
+        if passed_millis < UPDATE_INTERVAL {
+            sleep(Duration::from_millis(UPDATE_INTERVAL - passed_millis)).await;
+        } else {
+            warn!(
+                "Websocket updater: Pixel update response creation took more than specified timeout"
+            );
         }
     }
 }

@@ -1,8 +1,23 @@
+use std::error::Error;
+
 use api_types::{Palette, Pixel, PixelFollowResponse, SetPixelRequest, SetPixelResponse};
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade, WebSocket};
 
 use super::{ApiClient, ApiError, ApiResult};
+
+/// Convert a websocket error into a proper network error.
+fn network_error(error: reqwest_websocket::Error) -> ApiError {
+    let mut message = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        message.push_str(": ");
+        message.push_str(&cause.to_string());
+        source = cause.source();
+    }
+
+    ApiError::Network(message)
+}
 
 /// An open websocket connection that's used to set pixels.
 pub struct PixelSocket {
@@ -19,10 +34,10 @@ impl ApiClient {
             .upgrade()
             .send()
             .await
-            .map_err(|e| ApiError::Network(e.to_string()))?
+            .map_err(network_error)?
             .into_websocket()
             .await
-            .map_err(|e| ApiError::Network(e.to_string()))?;
+            .map_err(network_error)?;
 
         Ok(PixelSocket { socket })
     }
@@ -36,10 +51,10 @@ impl ApiClient {
             .upgrade()
             .send()
             .await
-            .map_err(|e| ApiError::Network(e.to_string()))?
+            .map_err(network_error)?
             .into_websocket()
             .await
-            .map_err(|e| ApiError::Network(e.to_string()))?;
+            .map_err(network_error)?;
 
         Ok(PixelUpdateSocket { socket })
     }
@@ -52,10 +67,7 @@ impl PixelSocket {
         let message =
             Message::text_from_json(&request).map_err(|e| ApiError::Decode(e.to_string()))?;
 
-        self.socket
-            .send(message)
-            .await
-            .map_err(|e| ApiError::Network(e.to_string()))
+        self.socket.send(message).await.map_err(network_error)
     }
 
     /// Wait for the next response of the server.
@@ -63,7 +75,7 @@ impl PixelSocket {
     /// Returns `None` if the connection is closed.
     pub async fn next_response(&mut self) -> ApiResult<Option<SetPixelResponse>> {
         while let Some(message) = self.socket.next().await {
-            let message = message.map_err(|e| ApiError::Network(e.to_string()))?;
+            let message = message.map_err(network_error)?;
 
             match message {
                 Message::Text(_) | Message::Binary(_) => {
@@ -97,15 +109,12 @@ impl PixelUpdateSocket {
     /// Reload the floor image and open a new socket.
     pub async fn next_update(&mut self) -> ApiResult<Option<Vec<Pixel>>> {
         while let Some(message) = self.socket.next().await {
-            let message = message.map_err(|e| ApiError::Network(e.to_string()))?;
+            let message = message.map_err(network_error)?;
 
             match message {
                 Message::Binary(bytes) => {
                     let pixels = decode_pixels(&bytes)?;
-                    // The server sends empty updates while nothing happens on the floor.
-                    if !pixels.is_empty() {
-                        return Ok(Some(pixels));
-                    }
+                    return Ok(Some(pixels));
                 }
                 Message::Text(_) => {
                     let PixelFollowResponse::Error {

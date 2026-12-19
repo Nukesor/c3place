@@ -48,12 +48,12 @@ pub enum Commands {
     /// Listeners
     Set {
         /// The amount of concurrent pixel setters
-        #[arg(short, long, default_value = "5000")]
+        #[arg(long, default_value = "5000")]
         count: usize,
     },
     Listen {
         /// The amount of concurrent pixel listeners
-        #[arg(short, long, default_value = "5000")]
+        #[arg(long, default_value = "5000")]
         count: usize,
     },
 }
@@ -173,10 +173,14 @@ async fn run_socket_client(base_url: String, canvas: CanvasConfig) -> Result<()>
     // Just receive updates.
     loop {
         #[allow(unused_variables)]
-        let message = socket
+        let _update = socket
             .next_update()
             .await
             .wrap_err("Failed to get pixel update")?;
-        //println!("Got pixel update: {:?}", message);
+
+        //match update {
+        //    Some(pixels) => trace!("Got pixel update with {} pixels", pixels.len()),
+        //    None => bail!("Websocket was closed"),
+        //}
     }
 }
