@@ -131,7 +131,7 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
             }
         }
 
-        // Send the pixel updates as a u64 byte-compacted byte array.
+        // Send the pixel updates as a byte array.
         let mut updates = Vec::new();
         loop {
             // Handle the case that the broadcast channel overflowed and this receiver lagged
@@ -152,7 +152,7 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
                 }
             };
 
-            updates.extend(Pixel::into_u64(pixel).to_be_bytes());
+            updates.extend(pixel.into_u64());
         }
 
         if !updates.is_empty() {

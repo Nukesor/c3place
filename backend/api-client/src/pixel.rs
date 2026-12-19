@@ -141,8 +141,7 @@ impl PixelUpdateSocket {
 
 /// Decode a compacted binary update message.
 fn decode_pixels(bytes: &[u8]) -> ApiResult<Vec<Pixel>> {
-    // u64 = 8*8byte chunks
-    let (chunks, rest) = bytes.as_chunks::<8>();
+    let (chunks, rest) = bytes.as_chunks::<5>();
     // This shouldn't happen
     if !rest.is_empty() {
         return Err(ApiError::Decode(format!(
@@ -153,6 +152,6 @@ fn decode_pixels(bytes: &[u8]) -> ApiResult<Vec<Pixel>> {
 
     chunks
         .iter()
-        .map(|chunk| Pixel::try_from_u64(u64::from_be_bytes(*chunk)).map_err(ApiError::Decode))
+        .map(|chunk| Pixel::try_from_slice(chunk).map_err(ApiError::Decode))
         .collect()
 }

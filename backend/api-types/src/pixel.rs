@@ -150,23 +150,23 @@ impl Pixel {
         Self { x, y, color }
     }
 
-    // Byte compact a Pixel into a u64
-    pub fn into_u64(self) -> u64 {
-        let mut encoded: u64 = self.x as u64;
-        encoded <<= 16;
-        encoded |= self.y as u64;
-        encoded <<= 8;
-        encoded |= self.color as u64;
-        encoded
+    // Compact a Pixel into a 5 byte slice.
+    pub fn into_u64(self) -> [u8; 5] {
+        let mut slice = [0; 5];
+        slice[0..2].copy_from_slice(&self.x.to_be_bytes());
+        slice[2..4].copy_from_slice(&self.y.to_be_bytes());
+        slice[4] = self.color as u8;
+
+        slice
     }
 
-    // Byte decompact a Pixel from a u64
-    pub fn try_from_u64(encoded: u64) -> Result<Self, String> {
-        let x = (encoded >> 24) as u16;
-        let y = (encoded >> 8) as u16;
-        let color = encoded as u8;
-        let color = Palette::try_from(color)
-            .map_err(|_| format!("Invalid color {color} in pixel {encoded:#018x}"))?;
+    // Byte decompact a Pixel from a byte slice
+    pub fn try_from_slice(bytes: &[u8; 5]) -> Result<Self, String> {
+        let x = u16::from_be_bytes([bytes[0], bytes[1]]);
+        let y = u16::from_be_bytes([bytes[2], bytes[3]]);
+        let color = bytes[4];
+        let color =
+            Palette::try_from(color).map_err(|_| format!("Invalid color {color} in pixel"))?;
 
         Ok(Pixel { x, y, color })
     }
