@@ -40,7 +40,6 @@ utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid"] }
 #utoipa-swagger-ui = { version = "9.0", features = ["axum"] }
 uuid.workspace = true
 
-# Only used for testing for now
 image = { workspace = true, features = ["webp"] }
 
 [[bin]]

@@ -74,6 +74,39 @@ impl MigrationTrait for Migration {
         )
         .await?;
 
+        // Create pixel history table
+        // If we ever were to run this for a longer time, we would have to switch to BigSerial.
+        // Right now we're calculating with a max of:
+        // 40k identities * 3pixels/minute * 60 minutes * 24 hours * 4 days = ~700 million pixels
+        db.execute_unprepared(
+            r#"
+            CREATE TABLE pixels (
+              id SERIAL PRIMARY KEY,
+              floor SMALLINT NOT NULL,
+              x SMALLINT NOT NULL,
+              y SMALLINT NOT NULL,
+              color SMALLINT NOT NULL,
+              created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+            );
+            "#,
+        )
+        .await?;
+
+        // Rendered images table that holds information on the last pixel that was included in each
+        // rendered image. This allows us to restore the last valid canvas state when restarting the
+        // server.
+        db.execute_unprepared(
+            r#"
+            CREATE TABLE rendered_images (
+              id SERIAL PRIMARY KEY,
+              floor SMALLINT NOT NULL,
+              last_pixel_id integer,
+              created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+            );
+            "#,
+        )
+        .await?;
+
         // Setup updated_at trigger
         db.execute_unprepared("SELECT manage_updated_at('identities');")
             .await?;
@@ -87,6 +120,10 @@ impl MigrationTrait for Migration {
         db.execute_unprepared("DROP TABLE IF EXISTS identities CASCADE;")
             .await?;
         db.execute_unprepared("DROP TABLE IF EXISTS groups CASCADE;")
+            .await?;
+        db.execute_unprepared("DROP TABLE IF EXISTS pixels CASCADE;")
+            .await?;
+        db.execute_unprepared("DROP TABLE IF EXISTS rendered_images CASCADE;")
             .await?;
         db.execute_unprepared("DROP FUNCTION IF EXISTS manage_updated_at(regclass) CASCADE;")
             .await?;

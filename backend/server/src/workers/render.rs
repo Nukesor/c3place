@@ -1,9 +1,11 @@
-use std::{sync::Arc, time::Duration};
+use std::{fs::create_dir_all, sync::Arc, time::Duration};
 
-use api_types::Pixel;
+use api_types::{Palette, Pixel};
 use axum::body::Bytes;
-use shared::{Config, eyre_prelude::*, log_prelude::*};
+use c3place_db::{ActiveValue::Set, DatabaseConnection, DbClient, models::pixel};
+use shared::{Config, config::CanvasConfig, eyre_prelude::*, log_prelude::*};
 use tokio::{
+    fs,
     sync::mpsc::Receiver,
     time::{Instant, sleep_until, timeout_at},
 };
@@ -12,10 +14,16 @@ use crate::{image::Canvas, state::RenderedImages};
 
 /// A render worker that sets pixels on the canvas, and renders the canvas every few minutes.
 pub struct Renderer {
+    /// The canvas config
+    config: CanvasConfig,
     /// The floor this renderer renders for.
     floor: usize,
-    /// The floor this renderer renders for.
+    /// Database handle that's required to persist pixels and rendered image entries.
+    db: DatabaseConnection,
+    /// The shared image state that's updated after each render.
     rendered_images: Arc<RenderedImages>,
+    /// The id of the last pixel that has been written to the database.
+    last_pixel_id: Option<i32>,
     /// The canvas to draw on and render from
     pub canvas: Canvas,
     /// When the canvas was las rendered
@@ -30,13 +38,17 @@ impl Renderer {
     pub fn new(
         config: &Config,
         floor: usize,
+        db: DatabaseConnection,
         rx: Receiver<Pixel>,
         rendered_images: Arc<RenderedImages>,
     ) -> Self {
         let canvas = &config.canvas;
         Self {
+            config: config.canvas.clone(),
             floor,
+            db,
             rendered_images,
+            last_pixel_id: None,
             canvas: Canvas::new(
                 canvas.tile_size,
                 canvas.tiles_amount_x,
@@ -62,6 +74,13 @@ impl Renderer {
     }
 
     pub async fn run_internal(&mut self) -> Result<!> {
+        self.restore_canvas().await?;
+
+        // For warmup, create the directory for the rendered floor images.
+        let path = self.config.image_location(self.floor, 0)?;
+        let parent = path.parent().expect("Path has a parent");
+        create_dir_all(parent).expect("Failed to create rendered image directory");
+
         // Query for pixels every few milliseconds.
         let mut longest_sleep = Instant::now() + Duration::from_millis(50);
         let mut updates = Vec::new();
@@ -72,6 +91,7 @@ impl Renderer {
             // redraw is due, so that updated render always shows.
             let next_render = self.last_render + redraw_interval;
             let _ = timeout_at(next_render, self.receiver.recv_many(&mut updates, 5000)).await;
+            let mut pixel_models = Vec::with_capacity(updates.len());
             for pixel in updates.drain(..) {
                 if let Err(error) = self.canvas.set_pixel(
                     pixel.x as usize,
@@ -79,13 +99,30 @@ impl Renderer {
                     pixel.color.to_color(),
                 ) {
                     error!("Got error while setting pixel {pixel:?}:\n{error}");
+                    continue;
                 }
+
+                pixel_models.push(pixel::ActiveModel {
+                    floor: Set(self.floor as i16),
+                    x: Set(pixel.x as i16),
+                    y: Set(pixel.y as i16),
+                    color: Set(pixel.color as i16),
+                    ..Default::default()
+                });
             }
+            // Bulk-insert pixels into the DB.
+            // This should happen first, in case something went wrong with the render logic.
+            self.persist_pixels(pixel_models).await?;
 
             // Render the canvas every few seconds and update writer
             if self.last_render.elapsed() >= redraw_interval {
-                self.full_render()?;
-                self.last_render = Instant::now();
+                // Only render if at least one pixel has been set since the last render.
+                if let Some(last_pixel_id) = self.last_pixel_id {
+                    self.full_render(last_pixel_id).await?;
+                    self.last_render = Instant::now();
+                    // Clear the last pixel id after the render
+                    self.last_pixel_id = None;
+                }
             }
 
             // Sleep and set the next sleep deadline.
@@ -94,15 +131,140 @@ impl Renderer {
         }
     }
 
-    // Render the whole canvas and update the global image state.
-    pub fn full_render(&mut self) -> Result<()> {
+    /// Restore canvas from database entries and the rendered images folder.
+    ///
+    /// The last rendered image is decoded onto the canvas and all pixels that were persisted
+    /// after that render are replayed on top of it.
+    async fn restore_canvas(&mut self) -> Result<()> {
+        let db = DbClient::from_db(&self.db)
+            .await
+            .wrap_err("Failed to start transaction for canvas restoration")?;
+
+        let last_render = db
+            .last_rendered_image(self.floor as i16)
+            .await
+            .wrap_err("Failed to read last rendered image from DB")?;
+
+        // If there doesn't exist a render yet, just exit.
+        let Some(last_render) = last_render else {
+            return Ok(());
+        };
+
+        // Get all pixels that were set after the render.
+        let pixels = db
+            .pixels_for_floor_after(last_render.last_pixel_id, self.floor as i16)
+            .await
+            .wrap_err("Failed to read last updated pixels from DB")?;
+
+        // Get the path to the last image
+        let image_path = self.config.image_location(self.floor, last_render.id)?;
+        let image_bytes = fs::read(&image_path).await.wrap_err_with(|| {
+            format!("Failed to read image for canvas restoration at path: {image_path:?}")
+        })?;
+
+        // Decode the image onto the canvas
+        self.canvas
+            .load_webp(&image_bytes)
+            .wrap_err_with(|| format!("Failed to restore canvas from image: {image_path:?}"))?;
+
+        // Replay all pixels that aren't part of the image yet.
+        for pixel in &pixels {
+            let color = u8::try_from(pixel.color)
+                .ok()
+                .and_then(|color| Palette::try_from(color).ok());
+            let Some(color) = color else {
+                error!("Skipping pixel with unknown color: {pixel:?}");
+                continue;
+            };
+
+            if let Err(error) =
+                self.canvas
+                    .set_pixel(pixel.x as usize, pixel.y as usize, color.to_color())
+            {
+                error!("Got error while replaying pixel {pixel:?}:\n{error}");
+            }
+        }
+
+        // Do a full redraw if any additional pixels existed
+        if let Some(pixel) = pixels.last() {
+            self.full_render(pixel.id).await?;
+        } else {
+            // If no additional pixel exist, just serve the full restored image.
+            self.rendered_images
+                .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+        }
+
+        info!(
+            "Restored canvas for floor {} from render {} and replayed {} pixels",
+            self.floor,
+            last_render.id,
+            pixels.len()
+        );
+
+        Ok(())
+    }
+
+    /// Bulk-insert a chunk of pixels into the pixel history and remember the last inserted id.
+    async fn persist_pixels(&mut self, pixels: Vec<pixel::ActiveModel>) -> Result<()> {
+        if pixels.is_empty() {
+            return Ok(());
+        }
+
+        let db = DbClient::from_db(&self.db)
+            .await
+            .wrap_err("Failed to start transaction for pixel insert")?;
+        let last_pixel_id = db
+            .insert_pixels(pixels)
+            .await
+            .wrap_err("Failed to bulk-insert pixels")?;
+        db.commit()
+            .await
+            .wrap_err("Failed to commit pixel insert")?;
+
+        if last_pixel_id.is_some() {
+            self.last_pixel_id = last_pixel_id;
+        }
+
+        Ok(())
+    }
+
+    /// Rendering logic.
+    ///
+    /// - Render the whole canvas
+    /// - Update the global image state
+    /// - Record the render in the database together with the last pixel that's part of the image
+    pub async fn full_render(&mut self, last_pixel_id: i32) -> Result<()> {
         let image_bytes = self.canvas.encode().wrap_err(
             "Failed to render image. This should always work and we consider this critical.",
         )?;
 
+        let db = DbClient::from_db(&self.db)
+            .await
+            .wrap_err("Failed to start transaction for rendered image entry")?;
+
+        // Get the rendered image ID and use it for the filename.
+        let rendered_image = db
+            .create_rendered_image(self.floor as i16, last_pixel_id)
+            .await
+            .wrap_err("Failed to create rendered image entry")?;
+
+        let id = rendered_image.id;
+
+        // Write the image to disk.
+        // We can safely unwrap here, as the location was set when the worker was started.
+        let path = self.config.image_location(self.floor, id).unwrap();
+        fs::write(path, &image_bytes)
+            .await
+            .wrap_err("Failed to write rendered image to disk.")?;
+
+        // Then set the image.
         self.rendered_images
             .as_ref()
             .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+
+        db.commit()
+            .await
+            .wrap_err("Failed to commit rendered image entry")?;
 
         Ok(())
     }

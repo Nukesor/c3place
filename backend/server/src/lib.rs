@@ -152,36 +152,39 @@ pub async fn init_workers(
     // Initialize all canvas logic
     for (floor, receiver) in render_receivers.into_iter().enumerate() {
         // Initialize the render worker and let it render an empty canvas once.
-        let mut render_worker =
-            Renderer::new(config, floor, receiver, app_state.rendered_images.clone());
+        let mut render_worker = Renderer::new(
+            config,
+            floor,
+            app_state.db.clone(),
+            receiver,
+            app_state.rendered_images.clone(),
+        );
 
         // Debug logic. Remove before prod :D
-        if true {
-            use ::image::ImageFormat;
-            const TEST_IMAGE: &[u8] = include_bytes!("../benches/test.png");
-            let image = ::image::load_from_memory_with_format(TEST_IMAGE, ImageFormat::Png)
-                .expect("test image should be valid png")
-                .into_rgb8();
+        //if true {
+        //    use ::image::ImageFormat;
+        //    const TEST_IMAGE: &[u8] = include_bytes!("../benches/test.png");
+        //    let image = ::image::load_from_memory_with_format(TEST_IMAGE, ImageFormat::Png)
+        //        .expect("test image should be valid png")
+        //        .into_rgb8();
 
-            let pixels: Vec<u32> = image
-                .pixels()
-                .map(|pixel| {
-                    let [red, green, blue] = pixel.0;
-                    u32::from_be_bytes([0xFF, red, green, blue])
-                })
-                .collect();
+        //    let pixels: Vec<u32> = image
+        //        .pixels()
+        //        .map(|pixel| {
+        //            let [red, green, blue] = pixel.0;
+        //            u32::from_be_bytes([0xFF, red, green, blue])
+        //        })
+        //        .collect();
 
-            for y in 0..config.canvas.tiles_amount_y {
-                for x in 0..config.canvas.tiles_amount_x {
-                    render_worker
-                        .canvas
-                        .load_tile(x, y, pixels.clone())
-                        .expect("Just works");
-                }
-            }
-        }
-
-        render_worker.full_render()?;
+        //    for y in 0..config.canvas.tiles_amount_y {
+        //        for x in 0..config.canvas.tiles_amount_x {
+        //            render_worker
+        //                .canvas
+        //                .load_tile(x, y, pixels.clone())
+        //                .expect("Just works");
+        //        }
+        //    }
+        //}
 
         // Start the worker.
         tokio::spawn(async move { render_worker.run().await });
