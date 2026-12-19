@@ -27,6 +27,9 @@ const UPDATE_INTERVAL: u64 = 500;
 /// How many messages the client is allowed to send per update interval.
 const MAX_MESSAGES_PER_INTERVAL: usize = 4;
 
+/// How often a ping should be sent to the client to keep the connection alive in seconds.
+const PING_INTERVAL: u64 = 20;
+
 /// All context that we need during a single websocket connection.
 struct WebSocketContext {
     socket: WebSocket,
@@ -88,6 +91,12 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
         println!("Could not send ping to {addr}!");
         return;
     }
+
+    // The point in time of the last update that was sent.
+    let mut last_update = Instant::now();
+    // When sending keep-alive pings, we expect a response pong.
+    // TODO: Expect a pong response from the client.
+    //let mut ping_sent = false;
 
     // Begin the message processing loop.
     //
@@ -156,6 +165,17 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
                 info!("Websocket updater: Sending an update failed. Killing socket");
                 return;
             };
+
+            last_update = Instant::now();
+        } else {
+            // Send a keep-alive ping to keep the connection open.
+            if last_update.elapsed() >= Duration::from_secs(PING_INTERVAL) {
+                if ctx.socket.send(Message::Ping(Bytes::new())).await.is_err() {
+                    info!("Websocket updater: Sending keep-alive ping failed. Killing socket");
+                    return;
+                }
+                last_update = Instant::now();
+            }
         }
 
         // Wait a bit so that the updaters don't run in a hot loop.
