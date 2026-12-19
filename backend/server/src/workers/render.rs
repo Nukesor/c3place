@@ -74,8 +74,6 @@ impl Renderer {
     }
 
     pub async fn run_internal(&mut self) -> Result<!> {
-        self.restore_canvas().await?;
-
         // For warmup, create the directory for the rendered floor images.
         let path = self.config.image_location(self.floor, 0)?;
         let parent = path.parent().expect("Path has a parent");
@@ -135,7 +133,9 @@ impl Renderer {
     ///
     /// The last rendered image is decoded onto the canvas and all pixels that were persisted
     /// after that render are replayed on top of it.
-    async fn restore_canvas(&mut self) -> Result<()> {
+    ///
+    /// If no render exists yet, an empty canvas is published.
+    pub async fn restore_canvas(&mut self) -> Result<()> {
         let db = DbClient::from_db(&self.db)
             .await
             .wrap_err("Failed to start transaction for canvas restoration")?;
@@ -145,8 +145,16 @@ impl Renderer {
             .await
             .wrap_err("Failed to read last rendered image from DB")?;
 
-        // If there doesn't exist a render yet, just exit.
+        // If there doesn't exist a render yet, serve an empty empty canvas.
         let Some(last_render) = last_render else {
+            let image_bytes = self
+                .canvas
+                .encode()
+                .wrap_err("Failed to encode the empty canvas")?;
+
+            self.rendered_images
+                .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+
             return Ok(());
         };
 

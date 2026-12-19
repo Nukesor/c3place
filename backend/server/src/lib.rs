@@ -186,6 +186,12 @@ pub async fn init_workers(
         //    }
         //}
 
+        // Restore the canvas before we start to serve any requests.
+        render_worker
+            .restore_canvas()
+            .await
+            .wrap_err_with(|| format!("Failed to restore canvas for floor {floor}"))?;
+
         // Start the worker.
         tokio::spawn(async move { render_worker.run().await });
     }
