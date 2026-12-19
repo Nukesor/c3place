@@ -1,7 +1,8 @@
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use api_client::{ApiClient, types::SetPixelResponse};
 use api_types::Palette;
+use clap::{ArgAction, Parser, Subcommand};
 use color_eyre::Result;
 use rand::random_range;
 use shared::{
@@ -16,34 +17,81 @@ use tokio::{
     time::{interval, sleep},
 };
 
-const WRITERS: usize = 4000;
-const LISTENERS: usize = 10000;
+#[derive(Parser)]
+#[command(name = "chaos", about = "Chaos load tester")]
+#[command(version = "1.0.0")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+
+    /// Path to configuration file
+    ///
+    /// Defaults to $XDG_CONFIG_HOME/.config/c3place.yaml
+    #[arg(short, long, global = true)]
+    pub config: Option<PathBuf>,
+
+    /// Address to bind the server to
+    #[arg(long)]
+    host: Option<String>,
+
+    /// Port to bind the server to
+    #[arg(long)]
+    port: Option<u16>,
+
+    /// Verbose mode
+    #[arg(short, long, action = ArgAction::Count)]
+    pub verbose: u8,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// Listeners
+    Set {
+        /// The amount of concurrent pixel setters
+        #[arg(short, long, default_value = "5000")]
+        count: usize,
+    },
+    Listen {
+        /// The amount of concurrent pixel listeners
+        #[arg(short, long, default_value = "5000")]
+        count: usize,
+    },
+}
 
 /// Simulate many clients that continuously set random pixels.
 #[tokio::main(flavor = "multi_thread", worker_threads = 48)]
 async fn main() -> Result<()> {
     install_tracing("RUST_LOG").wrap_err("Failed to initialize logging.")?;
+    let cli = Cli::parse();
 
-    let config = Config::new(None)?;
-    let host = config.server.host.unwrap_or("127.0.0.1".to_string());
-    let port = config.server.port.unwrap_or(3000);
+    let config = Config::new(cli.config.as_ref())?;
+    let host = cli
+        .host
+        .unwrap_or(config.server.host.unwrap_or("127.0.0.1".to_string()));
+    let port = cli.port.unwrap_or(config.server.port.unwrap_or(3000));
     let base_url = format!("http://{host}:{port}");
-    let signer = read_signing_key(&config.signing_key.wrap_err("Signing key must be set")?)
-        .wrap_err("Failed to read public signature verification key")?;
 
-    // Run all writer clients in parallel
     let mut clients = JoinSet::new();
-    for _ in 0..WRITERS {
-        clients.spawn(run_chaos_client(
-            base_url.clone(),
-            signer.clone(),
-            config.canvas.clone(),
-        ));
-    }
+    match cli.command {
+        Commands::Set { count } => {
+            let signer = read_signing_key(&config.signing_key.wrap_err("Signing key must be set")?)
+                .wrap_err("Failed to read public signature verification key")?;
 
-    // Run all listener clients in parallel
-    for _ in 0..LISTENERS {
-        clients.spawn(run_socket_client(base_url.clone(), config.canvas.clone()));
+            // Run all writer clients in parallel
+            for _ in 0..count {
+                clients.spawn(run_chaos_client(
+                    base_url.clone(),
+                    signer.clone(),
+                    config.canvas.clone(),
+                ));
+            }
+        }
+        Commands::Listen { count } => {
+            // Run all listener clients in parallel
+            for _ in 0..count {
+                clients.spawn(run_socket_client(base_url.clone(), config.canvas.clone()));
+            }
+        }
     }
 
     // Show any client errors

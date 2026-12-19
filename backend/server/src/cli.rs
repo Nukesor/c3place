@@ -4,7 +4,7 @@ use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(name = "c3place")]
-#[command(about = "A stock tracking application backend")]
+#[command(about = "The c3place server")]
 #[command(version = "1.0.0")]
 pub struct Cli {
     #[command(subcommand)]

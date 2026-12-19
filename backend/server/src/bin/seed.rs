@@ -59,11 +59,13 @@ async fn seed(config: Config) -> Result<()> {
             // Create a non-random test identity that belongs to a test group.
             let identity = uuid!("00000000-0000-4000-8000-000000000000");
             let signature = create_signature(&signer, identity.as_bytes());
+            let base_64_sig = signature_to_base64(&signature);
 
             println!("==================SEED IDENTITY==================");
+            println!("Test Identity: {identity}\nTest Signatur: {base_64_sig}\n",);
             println!(
-                "Test Identity: {identity}\nTest Signatur: {}\n",
-                signature_to_base64(&signature)
+                "Test URL: {}/register?id={identity}&signature={base_64_sig}",
+                config.server.base_url,
             );
             println!("==================SEED IDENTITY==================");
 
