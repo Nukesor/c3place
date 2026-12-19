@@ -22,6 +22,9 @@ pub struct Config {
     #[serde(default)]
     pub printer: PrinterConfig,
 
+    #[serde(default)]
+    pub rate_limit: RateLimitConfig,
+
     /// Path to the public key file used for signature verification
     #[serde(default)]
     pub verifying_key: PathBuf,
@@ -57,7 +60,7 @@ impl Default for ServerConfig {
     }
 }
 
-/// Configuration for the endcoding options.
+/// Configuration for setting up the floor canvases and canvas encoding.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CanvasConfig {
     /// The side of a single square tile of a canvas.
@@ -131,6 +134,32 @@ impl CanvasConfig {
         };
 
         Ok(path.join(floor.to_string()).join(format!("{id}.webp")))
+    }
+}
+
+/// Configuration for the endcoding options.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RateLimitConfig {
+    /// How long clients have to wait to set another pixel in seconds.
+    pub seconds_per_pixel: u64,
+    /// The max amount of accumulated pixels a user may set at once.
+    pub contingent: u64,
+    /// How many requests a client may send in the context of a single pixel before getting a
+    /// timeout. This is to discourage clients from spamming us with requests.
+    pub requests_per_interval: u64,
+    /// How many seconds a client gets timeouted for every request above the
+    /// `self.requests_per_interval` threshold.
+    pub timout_seconds: u64,
+}
+
+impl Default for RateLimitConfig {
+    fn default() -> Self {
+        Self {
+            seconds_per_pixel: 20,
+            contingent: 10,
+            requests_per_interval: 5,
+            timout_seconds: 40,
+        }
     }
 }
 
@@ -231,6 +260,7 @@ impl Config {
 
             server: ServerConfig::default(),
             canvas: CanvasConfig::default(),
+            rate_limit: RateLimitConfig::default(),
             printer: PrinterConfig::default(),
             verifying_key: Self::get_config_dir()?.join("signing_key.pub"),
             signing_key: None,

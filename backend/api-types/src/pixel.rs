@@ -1,6 +1,5 @@
 use std::{array::IntoIter, fmt::Display};
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -104,16 +103,32 @@ pub enum SetPixelRequest {
     },
 }
 
+pub fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
 /// Json-serialized payload that will be received upon setting a pixel via the websocket.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum SetPixelResponse {
-    Success,
-    // You still have to wait a bit for the next pixel to be set.
-    TooEarly(DateTime<Utc>),
-    // You tried setting pixels too aggressively and have been timed out for X minutes.
-    // Slow down pls.
-    TooManyRequests(DateTime<Utc>),
-    // Something went wrong, like a deserialization error.
+    /// Pixel setting was successful.
+    Success {
+        /// How many pixels the client is still allowed to write.
+        #[serde(skip_serializing_if = "is_zero", default)]
+        contingent: usize,
+        /// When the next pixel can be sent in milli-seconds
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        next_pixel: Option<u64>,
+    },
+    /// You still have to wait a bit for the next pixel to be set.
+    ///
+    /// The value specifies when the next pixel can be sent in milli-seconds.
+    TooEarly(u64),
+    /// You tried setting pixels too aggressively and have been timed out for some time.
+    /// Slow down pls.
+    ///
+    /// The value specifies when the next pixel can be sent in milli-seconds.
+    TooManyRequests(u64),
+    /// Something went wrong, like a deserialization error.
     Error {
         message: String,
         source_error: String,
@@ -130,7 +145,7 @@ pub enum PixelFollowRequest {
 /// Json-serialized payload that should be sent when setting a pixel via the websocket.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum PixelFollowResponse {
-    // Something went wrong, like a deserialization error.
+    /// Something went wrong, like a deserialization error.
     Error {
         message: String,
         source_error: String,
