@@ -116,7 +116,10 @@ async fn run_chaos_client(
     canvas: CanvasConfig,
 ) -> Result<()> {
     // Start at a random second, so that the clients don't all send at the same time.
-    sleep(Duration::from_secs(random_range(0..INTERVAL))).await;
+    //
+    // We give the clients some time to boot up and initialize themselves for a more even
+    // distribution.
+    sleep(Duration::from_millis(random_range(0..INTERVAL * 1000 * 5))).await;
 
     // Create and register a new identity
     let (identity, signature) =
