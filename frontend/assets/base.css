@@ -1,5 +1,22 @@
 /* Global styles, classless, basic, reusable elements */
 
+:root {
+    --color-dark: #031202;
+    --color-neutral: #dfeed5;
+    --color-primary: #75b54b;
+    --color-additional-01: #13aea3;
+    --color-additional-02: #999fcd;
+    --color-additional-03: #b78fbf;
+    --color-additional-04: #eb5d9d;
+    --color-additional-05: #eb6f83;
+    --color-additional-06: #f28931;
+    --color-additional-07: #fab93e;
+    --color-additional-08: #7eae83;
+    --color-additional-09: #3b5831;
+    --color-additional-10: #b69d93;
+    --color-additional-11: #584744;
+}
+
 body {
     font-family: sans-serif;
 }
