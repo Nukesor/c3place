@@ -136,7 +136,7 @@ pub async fn init_app_state(
 
     Ok(AppState::new(
         db,
-        config.server.clone(),
+        config,
         verifier,
         pixel_senders,
         rendered_images,

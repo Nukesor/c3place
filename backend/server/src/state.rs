@@ -1,24 +1,39 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
 };
 
 use api_types::{Palette, Pixel};
 use arc_swap::ArcSwap;
 use axum::body::Bytes;
+use moka::future::Cache;
 use sea_orm::DatabaseConnection;
 use shared::{
-    config::{CanvasConfig, ServerConfig},
+    Config,
+    config::{CanvasConfig, RateLimitConfig, ServerConfig},
     eyre_prelude::*,
     identity::VerifyingKey,
 };
 use tokio::sync::{broadcast, mpsc};
+use uuid::Uuid;
+
+use crate::routes::RateLimitEntry;
+
+/// The rate limit cache for pixel setting.
+///
+/// Maps the id of an identity to its rate limit state.
+/// Cloning is cheap, as all clones share the same underlying storage.
+pub type RateLimitCache = Cache<Uuid, RateLimitEntry>;
 
 /// Shared application state stored on the Axum router.
 #[derive(Clone, Debug)]
 pub struct AppState {
     pub db: DatabaseConnection,
     pub config: ServerConfig,
+    pub rate_limit_config: RateLimitConfig,
     /// The public key that's used to verify the authenticity of signed identity UUIDs.
     pub verifier: VerifyingKey,
 
@@ -28,23 +43,33 @@ pub struct AppState {
     /// Regularly pre-rendered images for full-syncs on client connect.
     /// This is updated by the render worker.
     pub rendered_images: Arc<RenderedImages>,
+
+    /// The per identity rate limit cache for pixel setting.
+    pub rate_limits: RateLimitCache,
 }
 
 impl AppState {
     /// Create a new application state bundle.
     pub fn new(
         db: DatabaseConnection,
-        config: ServerConfig,
+        config: &Config,
         verifier: VerifyingKey,
         pixel_senders: PixelSenders,
         rendered_images: Arc<RenderedImages>,
     ) -> Self {
         AppState {
             db,
-            config,
+            config: config.server.clone(),
+            rate_limit_config: config.rate_limit.clone(),
             verifier,
             pixel_senders,
             rendered_images,
+            rate_limits: Cache::builder()
+                // Drop the entry after X minutes of last write
+                .time_to_live(Duration::from_mins(30))
+                // Drop the entry after X minutes of last write **or** read.
+                .time_to_idle(Duration::from_mins(30))
+                .build(),
         }
     }
 }

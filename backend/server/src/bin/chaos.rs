@@ -106,8 +106,8 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-// The resend interval in seconds.
-const INTERVAL: u64 = 5;
+// The initialization window in seconds.
+const INIT_WINDOW: u64 = 20;
 
 /// Set a random pixel on a random floor every few seconds as the given identity.
 async fn run_chaos_client(
@@ -118,8 +118,11 @@ async fn run_chaos_client(
     // Start at a random second, so that the clients don't all send at the same time.
     //
     // We give the clients some time to boot up and initialize themselves for a more even
-    // distribution.
-    sleep(Duration::from_millis(random_range(0..INTERVAL * 1000 * 5))).await;
+    // traffic distribution.
+    sleep(Duration::from_millis(random_range(
+        0..INIT_WINDOW * 1000 * 5,
+    )))
+    .await;
 
     // Create and register a new identity
     let (identity, signature) =
@@ -166,6 +169,10 @@ async fn run_chaos_client(
                 if let Some(wait) = next_pixel {
                     sleep_until(Instant::now() + Duration::from_millis(wait)).await;
                 }
+            }
+            // We were too fast, wait until the next pixel can be set.
+            Some(SetPixelResponse::TooEarly(wait) | SetPixelResponse::TooManyRequests(wait)) => {
+                sleep_until(Instant::now() + Duration::from_millis(wait)).await;
             }
             Some(response) => warn!("Identity {identity} got response: {response:?}"),
             None => bail!("Websocket was closed"),

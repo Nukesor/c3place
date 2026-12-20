@@ -11,11 +11,14 @@ use axum::{
 };
 use axum_extra::{TypedHeader, headers};
 use c3place_db::models;
+use moka::ops::compute::{CompResult, Op};
 use shared::{config::RateLimitConfig, log_prelude::*};
 use tokio::time::Instant;
+use uuid::Uuid;
 
-use crate::state::PixelSenders;
+use crate::state::{PixelSenders, RateLimitCache};
 
+#[derive(Clone, Copy, Debug)]
 pub struct RateLimitEntry {
     /// This single timestamp represents the last time a pixel has been set, but considering the
     /// available pixel contingent.
@@ -32,6 +35,15 @@ pub struct RateLimitEntry {
     /// We keep track of this, as we want to discourage clients to spam requests to game the system
     /// and set pixels to the milli-second for tiny advantages.
     pub requests_since_last_pixel: usize,
+}
+
+impl Default for RateLimitEntry {
+    fn default() -> Self {
+        Self {
+            contingent_timer: Instant::now() - Duration::from_hours(1),
+            requests_since_last_pixel: Default::default(),
+        }
+    }
 }
 
 impl RateLimitEntry {
@@ -74,11 +86,12 @@ impl RateLimitEntry {
 struct WebSocketContext {
     socket: WebSocket,
     addr: SocketAddr,
-    // TODO: Per identity rate limiting.
-    _identity: models::identity::Model,
     pixel_sender: PixelSenders,
-    ///// The global rate limit cache
-    //rate_limits: HashMap<Uuid, RateLimitEntry>,
+    config: RateLimitConfig,
+    /// The Identity that's associated with this socket.
+    identity: Uuid,
+    /// The rate limit cache that is shared between all websocket connections.
+    rate_limits: RateLimitCache,
 }
 
 async fn send_error(
@@ -118,6 +131,8 @@ pub async fn pixel_setting_ws_handler(
     ws: WebSocketUpgrade,
     identity: models::identity::Model,
     pixel_sender: PixelSenders,
+    config: RateLimitConfig,
+    rate_limits: RateLimitCache,
     user_agent: Option<TypedHeader<headers::UserAgent>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> impl IntoResponse {
@@ -134,8 +149,10 @@ pub async fn pixel_setting_ws_handler(
         handle_pixel_setting(WebSocketContext {
             socket,
             addr,
-            _identity: identity,
+            identity: identity.id,
+            config,
             pixel_sender,
+            rate_limits,
         })
     })
 }
@@ -225,18 +242,82 @@ async fn process_message(message: Message, ctx: &mut WebSocketContext) -> Contro
     ControlFlow::Continue(())
 }
 
-/// helper to print contents of messages to stdout. Has special treatment for Close.
+/// Set the requested pixel if the identity has some contingent left and tell the client about the
+/// outcome.
+// TODO: Handle max requests since last pixel.
 async fn process_request(
     request: SetPixelRequest,
     ctx: &mut WebSocketContext,
 ) -> ControlFlow<(), ()> {
     let SetPixelRequest::Pixel { floor, x, y, color } = request;
+    let config = &ctx.config;
+    let pixel_sender = &ctx.pixel_sender;
 
-    if let Err(error) = ctx.pixel_sender.set_pixel(floor, x, y, color).await {
-        send_error(ctx, "Failed to set pixel", error).await?
+    // The error that's returned if something went wrong while setting the pixel.
+    let mut set_pixel_error = None;
+
+    let result = ctx
+        .rate_limits
+        .entry(ctx.identity)
+        .and_compute_with(|entry| {
+            let set_pixel_error = &mut set_pixel_error;
+            async move {
+                let mut limit = entry.map(|entry| entry.into_value()).unwrap_or_default();
+                if limit.get_contingent(config) == 0 {
+                    return Op::Nop;
+                }
+
+                // Only pixels that have actually been set count towards the contingent.
+                if let Err(error) = pixel_sender.set_pixel(floor, x, y, color).await {
+                    *set_pixel_error = Some(error);
+                    return Op::Nop;
+                }
+
+                limit.update_timer(config, 1);
+                Op::Put(limit)
+            }
+        })
+        .await;
+
+    if let Some(error) = set_pixel_error {
+        return send_error(ctx, "Failed to set pixel", error).await;
     }
 
-    //let now = Timestamp::now().as_millisecond();
+    // The entry is only written if the pixel has been set.
+    let (pixel_set, limit) = match result {
+        CompResult::Inserted(entry) | CompResult::ReplacedWith(entry) => (true, entry.into_value()),
+        CompResult::Unchanged(entry) => (false, entry.into_value()),
+        _ => (false, RateLimitEntry::default()),
+    };
+
+    // The contingent grows by one pixel every `seconds_per_pixel` seconds after the timer.
+    let contingent = limit.get_contingent(config);
+    let next_pixel_at =
+        limit.contingent_timer + Duration::from_secs(config.seconds_per_pixel * (contingent + 1));
+    let next_pixel = next_pixel_at
+        .saturating_duration_since(Instant::now())
+        .as_millis() as u64;
+
+    let response = if pixel_set {
+        SetPixelResponse::Success {
+            contingent: contingent as usize,
+            // With some contingent left, the next pixel can be sent right away.
+            next_pixel: (contingent == 0).then_some(next_pixel),
+        }
+    } else {
+        SetPixelResponse::TooEarly(next_pixel)
+    };
+    let response_json =
+        serde_json::to_string(&response).expect("Websocket responses should always be valid");
+
+    if let Err(err) = ctx.socket.send(Message::Text(response_json.into())).await {
+        debug!(
+            "Failed to send pixel response to client {}:\nerror: {err}",
+            ctx.addr
+        );
+
+        return ControlFlow::Break(());
+    }
 
     ControlFlow::Continue(())
 }
