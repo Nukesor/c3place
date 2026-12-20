@@ -34,7 +34,7 @@ pub fn PaintedCanvas() -> Element {
 
     // Initial image to render on the canvas
     let mut image = use_resource(|| async move {
-        let bytes = api_call(|client| async move { client.get_floor_image(1).await }).await?;
+        let bytes = api_call(|client| async move { client.get_floor_image(0).await }).await?;
 
         logic::dom_canvas::bytes_to_webp_image(&bytes).await
     });
@@ -47,7 +47,7 @@ pub fn PaintedCanvas() -> Element {
     //   rendered image, but that image is pulled just a bit afterwards.
     use_future(move || async move {
         loop {
-            let socket = api_call(|c| async move { c.connect_pixel_update_socket(1).await }).await;
+            let socket = api_call(|c| async move { c.connect_pixel_update_socket(0).await }).await;
             let mut socket = match socket {
                 Ok(socket) => socket,
                 Err(error) => {
