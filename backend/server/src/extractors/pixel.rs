@@ -1,8 +1,9 @@
 use axum::{extract::FromRequestParts, http::request::Parts};
+use shared::config::RateLimitConfig;
 
 use crate::{
     route_prelude::ApiError,
-    state::{AppState, PixelSenders},
+    state::{AppState, PixelSenders, RateLimitCache},
 };
 
 /// Extractor for getting the PixelSender state.
@@ -16,5 +17,29 @@ impl FromRequestParts<AppState> for PixelSenders {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         Ok(state.pixel_senders.clone())
+    }
+}
+
+/// Extractor for getting the shared rate limit cache for pixel setting.
+impl FromRequestParts<AppState> for RateLimitCache {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        _parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(state.rate_limits.clone())
+    }
+}
+
+/// Extractor for getting the shared rate limit config.
+impl FromRequestParts<AppState> for RateLimitConfig {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        _parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(state.rate_limit_config.clone())
     }
 }
