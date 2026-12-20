@@ -182,21 +182,21 @@ impl PixelSenders {
         if floor as usize >= self.canvas_config.floor_count {
             bail!(
                 "Got invalid floor {floor}, max allowed floor is {}",
-                self.canvas_config.floor_count
+                self.canvas_config.floor_count - 1
             );
         }
 
         // Ensure for correct dimensions.
         let dimensions = self.canvas_config.dimensions();
-        if x as usize > dimensions.0 {
+        if x as usize >= dimensions.0 {
             bail!(
-                "Got invalid x-coordinate {x}, max allowed floor is {}",
+                "Got invalid x-coordinate {x}, max allowed x-coordinate is {}",
                 dimensions.0 - 1
             );
         }
-        if y as usize > dimensions.0 {
+        if y as usize >= dimensions.1 {
             bail!(
-                "Got invalid y-coordinate {y}, max allowed floor is {}",
+                "Got invalid y-coordinate {y}, max allowed y-coordinate is {}",
                 dimensions.1 - 1
             );
         }
