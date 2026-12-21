@@ -17,6 +17,7 @@ anyhow = "1.0.105"
 api-client = { path = "../backend/api-client" }
 bytes = "1.12.2"
 dioxus = { version = "0.7", features = ["router", "web"] }
+futures-util = "0.3.34"
 gloo-storage = "0.4"
 gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3"

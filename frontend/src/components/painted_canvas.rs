@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use api_client::{ApiResult, pixel::PixelSocket, types::Palette};
+use api_client::types::Palette;
 use dioxus::{
     html::{geometry::ClientPoint, input_data::MouseButton},
     prelude::*,
@@ -14,7 +14,10 @@ use crate::{
         api_client::api_call,
         dom_canvas::{DOMCanvas, bytes_to_webp_image, use_dom_canvas},
     },
-    state::pointer_state::{DragState, PaintState, PointerState},
+    state::{
+        pixel_queue::{PixelQueue, use_pixel_queue},
+        pointer_state::{DragState, PaintState, PointerState},
+    },
 };
 
 /// Shows pixels painted by users
@@ -26,10 +29,6 @@ pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
     let mut canvas_input = use_signal(|| None::<web_sys::Element>);
     // Used to track how the user is currently interacting with the canvas
     let mut pointer = use_context::<PointerState>();
-
-    // For sending painted pixels to the backend
-    let pixel_socket =
-        use_resource(move || api_call(|c| async move { c.connect_pixel_socket().await }));
 
     // Connects to the updater websocket, pulls the initial image via that websocket and apply the
     // following pixel updates to the canvas.
@@ -82,6 +81,8 @@ pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
         }
     });
 
+    let pixel_queue = use_pixel_queue();
+
     rsx! {
         div {
             class: if pointer.is_painting() { "painting" } else if pointer.is_dragging() { "dragging" },
@@ -93,7 +94,7 @@ pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
                 onpointermove(e, canvas, pointer);
             },
             onpointerup: move |e| async move {
-                onpointerup(e, pointer, &canvas_input.read(), canvas, pixel_socket);
+                onpointerup(e, pointer, &canvas_input.read(), canvas, pixel_queue);
             },
             onpointercancel: move |_| { pointer.drag.set(DragState::NotDragging) },
             onwheel: move |e| { onwheel(e, canvas) },
@@ -106,7 +107,7 @@ pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
                 canvas { onmounted: move |el| { canvas.set_element(el) } }
                 if show_floor_plan() {
                     // TODO: Parameterize the floor plan url
-                    img { class: "floor-plan", src: "/floor_0.png" , alt: "" }
+                    img { class: "floor-plan", src: "/floor_0.png", alt: "" }
                 }
                 if let PaintState::Painting { hover_position: Some(hover_position), color } = &*pointer
                     .painting
@@ -182,7 +183,7 @@ fn onpointerup(
     mut pointer: PointerState,
     canvas_input: &Option<web_sys::Element>,
     canvas: DOMCanvas,
-    socket: Resource<ApiResult<PixelSocket>>,
+    pixel_queue: PixelQueue,
 ) {
     // Free the captured pointer
     let pointer_id = e.as_web_event().pointer_id();
@@ -199,7 +200,10 @@ fn onpointerup(
     if let (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) =
         (previous_drag_state, painting)
     {
-        canvas.set_canvas_pixel(e.client_coordinates(), color, socket);
+        let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
+        pixel_queue.send_set_pixel(canvas_point, color);
+
+        canvas.set_canvas_pixel(e.client_coordinates(), color);
         pointer.painting.set(PaintState::NotPainting);
     }
 }

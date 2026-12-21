@@ -1,9 +1,5 @@
 use anyhow::anyhow;
-use api_client::{
-    ApiResult,
-    pixel::PixelSocket,
-    types::{Palette, Pixel},
-};
+use api_client::types::{Palette, Pixel};
 use bytes::Bytes;
 use dioxus::{html::geometry::ClientPoint, prelude::*, web::WebEventExt};
 use wasm_bindgen::JsCast;
@@ -108,12 +104,7 @@ impl DOMCanvas {
         }
     }
 
-    pub fn set_canvas_pixel(
-        &self,
-        client_point: ClientPoint,
-        color: Palette,
-        mut socket: Resource<ApiResult<PixelSocket>>,
-    ) {
+    pub fn set_canvas_pixel(&self, client_point: ClientPoint, color: Palette) {
         let Some(canvas) = &*self.element.read() else {
             return;
         };
@@ -129,17 +120,6 @@ impl DOMCanvas {
 
         context.set_fill_style_str(&color.as_web_hex_string());
         context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
-
-        // Send the pixel to the backend.
-        // We intentionally spawn this in the background to release any locks this function holds
-        // immediately.
-        spawn(async move {
-            if let Some(Ok(socket)) = &mut *socket.write() {
-                let _ = socket
-                    .set_pixel(0, canvas_point.x as u16, canvas_point.y as u16, color)
-                    .await;
-            };
-        });
     }
 
     pub fn set_translate(&mut self, translate: ClientPoint) {

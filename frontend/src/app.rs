@@ -4,7 +4,11 @@ use uuid::Uuid;
 use crate::{
     logic::api_client::get_authed_api_client,
     pages::{home::Home, login::Login, register::Register},
-    state::{auth_state::AuthState, pointer_state::PointerState},
+    state::{
+        auth_state::AuthState,
+        pixel_queue::use_pixel_queue_provider,
+        pointer_state::PointerState,
+    },
 };
 
 /// All routes in the application.
@@ -39,6 +43,8 @@ pub fn App() -> Element {
     });
 
     use_context_provider(PointerState::new);
+
+    use_pixel_queue_provider();
 
     // Validate the stored session token on startup to detect expired sessions.
     // If the token is rejected by the server (401), clear local auth state.

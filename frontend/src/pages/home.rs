@@ -30,8 +30,7 @@ pub fn Home() -> Element {
                         }
                     }
                 }
-                button {
-                    onclick: move |_| show_floor_plan.toggle(),
+                button { onclick: move |_| show_floor_plan.toggle(),
                     if show_floor_plan() {
                         "Hide map"
                     } else {

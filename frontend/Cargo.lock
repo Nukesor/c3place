@@ -249,6 +249,7 @@ dependencies = [
  "api-client",
  "bytes",
  "dioxus",
+ "futures-util",
  "gloo-storage",
  "gloo-timers 0.4.1",
  "js-sys",
