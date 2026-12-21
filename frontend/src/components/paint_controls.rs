@@ -1,5 +1,6 @@
 use api_client::types::Palette;
 use dioxus::prelude::*;
+use strum::IntoEnumIterator;
 
 use crate::state::pointer_state::{PaintState, PointerState};
 

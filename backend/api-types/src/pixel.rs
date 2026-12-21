@@ -1,55 +1,67 @@
-use std::{array::IntoIter, fmt::Display};
+use std::fmt;
 
+use num_enum::{IntoPrimitive, TryFromPrimitive};
 use serde::{Deserialize, Serialize};
+use strum::{EnumIter, IntoStaticStr};
 
 /// The colors a pixel may have.
 ///
 /// Json payloads use the variant name, the binary payloads use the integer.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Deserialize,
+    strum::Display,
+    EnumIter,
+    Eq,
+    IntoPrimitive,
+    IntoStaticStr,
+    PartialEq,
+    Serialize,
+    TryFromPrimitive,
+)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[repr(u8)]
 pub enum Palette {
-    Black = 0,
-    White = 1,
-    Green = 2,
-    Cyan = 3,
-    Purple = 4,
-    Pink = 5,
-    Red = 6,
-    Orange = 7,
-    Yellow = 8,
-    Brown = 9,
+    Black,
+    White,
+    Green,
+    Cyan,
+    Lavender,
+    Purple,
+    Pink,
+    Red,
+    Orange,
+    Yellow,
+    LightGreen,
+    DarkGreen,
+    LightBrown,
+    Brown,
 }
 
 impl Palette {
     pub fn to_color(&self) -> u32 {
         match self {
-            Palette::Black => 0xff010f00,
-            Palette::White => 0xffdfefd2,
-            Palette::Green => 0xff73b94d,
-            Palette::Cyan => 0xff14aca3,
-            Palette::Purple => 0xff979ecf,
-            Palette::Pink => 0xffef5e97,
-            Palette::Red => 0xffea6e86,
-            Palette::Orange => 0xffef892b,
-            Palette::Yellow => 0xfff4bd3a,
-            Palette::Brown => 0xff615443,
+            Palette::Black => 0xff031202,
+            Palette::White => 0xffdfeed5,
+            Palette::Green => 0xff75b54b,
+            Palette::Cyan => 0xff13aea3,
+            Palette::Lavender => 0xff999fcd,
+            Palette::Purple => 0xffb78fbf,
+            Palette::Pink => 0xffeb5d9d,
+            Palette::Red => 0xffeb6f83,
+            Palette::Orange => 0xfff28931,
+            Palette::Yellow => 0xfffab93e,
+            Palette::LightGreen => 0xff7eae83,
+            Palette::DarkGreen => 0xff3b5831,
+            Palette::LightBrown => 0xffb69d93,
+            Palette::Brown => 0xff584744,
         }
     }
 
     pub fn name(&self) -> &'static str {
-        match self {
-            Palette::Black => "black",
-            Palette::White => "white",
-            Palette::Green => "green",
-            Palette::Cyan => "cyan",
-            Palette::Purple => "purple",
-            Palette::Pink => "pink",
-            Palette::Red => "red",
-            Palette::Orange => "orange",
-            Palette::Yellow => "yellow",
-            Palette::Brown => "brown",
-        }
+        (*self).into()
     }
 
     pub fn to_web_color(&self) -> u32 {
@@ -58,41 +70,6 @@ impl Palette {
 
     pub fn as_web_hex_string(&self) -> String {
         format!("#{:08x}", self.to_web_color())
-    }
-
-    pub fn iter() -> IntoIter<Palette, 10> {
-        [
-            Palette::Black,
-            Palette::White,
-            Palette::Green,
-            Palette::Cyan,
-            Palette::Purple,
-            Palette::Pink,
-            Palette::Red,
-            Palette::Orange,
-            Palette::Yellow,
-            Palette::Brown,
-        ]
-        .into_iter()
-    }
-}
-impl TryFrom<u8> for Palette {
-    type Error = ();
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(Self::Black),
-            1 => Ok(Self::White),
-            2 => Ok(Self::Green),
-            3 => Ok(Self::Cyan),
-            4 => Ok(Self::Purple),
-            5 => Ok(Self::Pink),
-            6 => Ok(Self::Red),
-            7 => Ok(Self::Orange),
-            8 => Ok(Self::Yellow),
-            9 => Ok(Self::Brown),
-            _ => Err(()),
-        }
     }
 }
 
@@ -199,8 +176,8 @@ impl Pixel {
     }
 }
 
-impl Display for Pixel {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for Pixel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Pixel ({}/{}) {}", self.x, self.y, self.color.name())
     }
 }

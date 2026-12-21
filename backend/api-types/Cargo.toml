@@ -11,7 +11,9 @@ default = []
 openapi = ["dep:utoipa"]
 
 [dependencies]
+num_enum.workspace = true
 serde.workspace = true
+strum.workspace = true
 uuid.workspace = true
 
 # Optional: only needed by backend server
