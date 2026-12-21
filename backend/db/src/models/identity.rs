@@ -12,6 +12,8 @@ use uuid::Uuid;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
+    /// Internal 32bit id that can be used in foreign keys without having to use 128bit UUIDs.
+    pub number_id: i32,
     pub group_id: Option<Uuid>,
     #[sea_orm(belongs_to, from = "group_id", to = "id")]
     pub group: HasOne<super::group::Entity>,

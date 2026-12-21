@@ -92,7 +92,8 @@ struct WebSocketContext {
     pixel_sender: PixelSenders,
     config: RateLimitConfig,
     /// The Identity that's associated with this socket.
-    identity: Uuid,
+    identity_id: Uuid,
+    identity_number_id: i32,
     /// The rate limit cache that is shared between all websocket connections.
     rate_limits: RateLimitCache,
 }
@@ -182,7 +183,8 @@ pub async fn pixel_setting_ws_handler(
         handle_pixel_setting(WebSocketContext {
             socket,
             addr,
-            identity: identity.id,
+            identity_id: identity.id,
+            identity_number_id: identity.number_id,
             config,
             pixel_sender,
             rate_limits,
@@ -291,9 +293,10 @@ async fn process_request(
 
     let result = ctx
         .rate_limits
-        .entry(ctx.identity)
+        .entry(ctx.identity_id)
         .and_compute_with(|entry| {
             let set_pixel_error = &mut set_pixel_error;
+            let number_id = ctx.identity_number_id;
             async move {
                 let mut limit = entry.map(|entry| entry.into_value()).unwrap_or_default();
                 if limit.get_contingent(config) == 0 {
@@ -301,7 +304,7 @@ async fn process_request(
                 }
 
                 // Only pixels that have actually been set count towards the contingent.
-                if let Err(error) = pixel_sender.set_pixel(floor, x, y, color).await {
+                if let Err(error) = pixel_sender.set_pixel(floor, x, y, color, number_id).await {
                     *set_pixel_error = Some(error);
                     return Op::Nop;
                 }
