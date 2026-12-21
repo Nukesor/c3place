@@ -16,7 +16,10 @@ use shared::{config::RateLimitConfig, log_prelude::*};
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::state::{PixelSenders, RateLimitCache};
+use crate::{
+    api::ErrorResponse,
+    state::{PixelSenders, RateLimitCache},
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct RateLimitEntry {
@@ -124,9 +127,39 @@ async fn send_error(
     ControlFlow::Continue(())
 }
 
-/// The handler for the websocket initialization HTTP request.
+/// Websocket for setting pixels
 ///
-/// After this completes, the actual switching from HTTP to websocket protocol will occur.
+/// Requires a registered identity to be sent as authentication.
+/// Either via
+///
+/// - A cookie with the key `identity_cookie` set to the identity uuid
+/// - An `Authorization: Bearer $UUID` header
+///
+/// After the upgrade, the client is expected to a `SetPixelRequest` as serialized json text message
+/// for every pixel it wants to set.
+///
+/// The server sends a `SetPixelResponse` json text message for every request.
+///
+/// ## How to write a well-behaving client
+///
+/// c3place accumulates a contingent of several pixels. So there's no need to send milli-second
+/// perfect requests. Your clients should rather chill a bit and wait a few milliseconds longer than
+/// necessary. If the "lost" time accumulated to another pixel, you get a contingent of `1` when
+/// setting a pixel, which signals that you may immediately set another pixel without waiting.
+///
+/// The backend is coded in a way that your contingent is used optimally when following this
+/// approach.
+///
+/// Spamming messages, on the other hand, will result in timeouts.
+#[utoipa::path(
+    get,
+    path = "/api/pixel/send",
+    tag = "pixels",
+    responses(
+        (status = 101, description = "Switching to the websocket protocol"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
 pub async fn pixel_setting_ws_handler(
     ws: WebSocketUpgrade,
     identity: models::identity::Model,
