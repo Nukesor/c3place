@@ -5,8 +5,10 @@ use axum::{
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use include_dir::{Dir, include_dir};
 use tower_http::cors::{Any, CorsLayer};
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
-use crate::state::AppState;
+use crate::{openapi::ApiDoc, state::AppState};
 
 mod frontend;
 mod group;
@@ -56,8 +58,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/floor/{floor}", get(serve_floor))
         .route("/api/pixel/send", any(pixel_setting_ws_handler))
         .route("/api/update/floor/{floor}", any(pixel_update_ws_handler))
-        // Disable the swagger ui for now.
-        //.merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
         .with_state(app_state)
 }
 
