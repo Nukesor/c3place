@@ -300,7 +300,7 @@ async fn process_request(
             let too_many_requests = &mut timeout;
             let number_id = ctx.identity_number_id;
             let request_limit = &ctx.config.requests_per_interval;
-            let request_timeout = &ctx.config.timout_seconds;
+            let request_timeout = &ctx.config.timeout_seconds;
             async move {
                 let mut limit = entry.map(|entry| entry.into_value()).unwrap_or_default();
                 if limit.get_contingent(config) == 0 {

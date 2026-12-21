@@ -149,7 +149,7 @@ pub struct RateLimitConfig {
     pub requests_per_interval: usize,
     /// How many seconds a client gets timeouted for every request above the
     /// `self.requests_per_interval` threshold.
-    pub timout_seconds: u64,
+    pub timeout_seconds: u64,
 }
 
 impl Default for RateLimitConfig {
@@ -158,7 +158,7 @@ impl Default for RateLimitConfig {
             seconds_per_pixel: 20,
             contingent: 10,
             requests_per_interval: 5,
-            timout_seconds: 40,
+            timeout_seconds: 40,
         }
     }
 }

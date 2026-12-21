@@ -67,17 +67,14 @@ pub async fn test_context() -> TestContext {
     // Create the temporary directory which we'll be using for this test.
     let tmpdir = tempdir().expect("Failed to create test tempdir");
 
-    // The full server config for this test.
-    let mut config = Config::default_config().unwrap();
-    config.server.base_url = "http://example.test".into();
+    // Initialize the database
+    let (database_url, db_name) = init_test_database().await.unwrap();
+
+    let mut config = test_config(database_url).unwrap();
 
     let signer = init_keys(&mut config, &tmpdir)
         .await
         .expect("Failed to initialize secret keys");
-
-    // Initialize the database
-    let (database_url, db_name) = init_test_database().await.unwrap();
-    config.database_url = database_url;
 
     let Channels {
         render_receivers,
@@ -118,6 +115,27 @@ pub async fn test_context() -> TestContext {
         config,
         temp_dir: tmpdir,
     }
+}
+
+// Creates a full server config for this test.
+pub fn test_config(db_url: String) -> Result<Config> {
+    let mut config = Config::default_config().wrap_err("Failed to create default config")?;
+    config.server.base_url = "http://example.test".into();
+    config.database_url = db_url;
+
+    let limit = &mut config.rate_limit;
+
+    // Fast pixel placement
+    limit.seconds_per_pixel = 4;
+    // Use a small contingent so we can easily test reaching it
+    limit.contingent = 3;
+    // Low timeout threshold for easy testing
+    limit.requests_per_interval = 2;
+
+    // A relatively low timeout
+    limit.timeout_seconds = 5;
+
+    Ok(config)
 }
 
 /// Create a test database and return the URL to that database.
