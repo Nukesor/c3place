@@ -15,7 +15,6 @@ pub fn Home() -> Element {
             div { class: "flex justify-between gap-2 items-start",
                 div { class: "panel",
                     h1 { class: "m-0", "c3place" }
-                    p { "A collaborative canvas for the Chaos Communication Congress" }
                 }
             }
 

@@ -9,7 +9,7 @@ pub fn PaintControls() -> Element {
     let mut pointer = use_context::<PointerState>();
 
     rsx! {
-        div { class: "palette flex panel gap-2 justify-center flex-wrap",
+        div { class: "palette flex panel justify-center flex-wrap",
             if pointer.is_painting() {
                 p { class: "m-0", "Click the canvas to paint." }
             } else {
