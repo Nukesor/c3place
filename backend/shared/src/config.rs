@@ -146,7 +146,7 @@ pub struct RateLimitConfig {
     pub contingent: u64,
     /// How many requests a client may send in the context of a single pixel before getting a
     /// timeout. This is to discourage clients from spamming us with requests.
-    pub requests_per_interval: u64,
+    pub requests_per_interval: usize,
     /// How many seconds a client gets timeouted for every request above the
     /// `self.requests_per_interval` threshold.
     pub timout_seconds: u64,

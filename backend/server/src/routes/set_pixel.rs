@@ -74,13 +74,13 @@ impl RateLimitEntry {
         }
     }
     /// If a client spams messages, they get an accumulative timeout.
-    pub fn timeout(&mut self, config: &RateLimitConfig) {
+    pub fn timeout(&mut self, seconds: u64) {
         if self.contingent_timer.elapsed().as_millis() > 0 {
             // It's the first timeout for this client
-            self.contingent_timer = Instant::now() + Duration::from_secs(config.timout_seconds)
+            self.contingent_timer = Instant::now() + Duration::from_secs(seconds)
         } else {
             // They already have a timeout and we just add on top of it.
-            self.contingent_timer += Duration::from_secs(config.timout_seconds)
+            self.contingent_timer += Duration::from_secs(seconds)
         }
     }
 }
@@ -290,17 +290,29 @@ async fn process_request(
 
     // The error that's returned if something went wrong while setting the pixel.
     let mut set_pixel_error = None;
+    let mut timeout = None;
 
     let result = ctx
         .rate_limits
         .entry(ctx.identity_id)
         .and_compute_with(|entry| {
             let set_pixel_error = &mut set_pixel_error;
+            let too_many_requests = &mut timeout;
             let number_id = ctx.identity_number_id;
+            let request_limit = &ctx.config.requests_per_interval;
+            let request_timeout = &ctx.config.timout_seconds;
             async move {
                 let mut limit = entry.map(|entry| entry.into_value()).unwrap_or_default();
                 if limit.get_contingent(config) == 0 {
-                    return Op::Nop;
+                    // Keep track how many requests were sent on this socket to prevent message
+                    // spamming between pixel set times.
+                    limit.requests_since_last_pixel += 1;
+
+                    if limit.requests_since_last_pixel > *request_limit {
+                        limit.timeout(*request_timeout);
+                        *too_many_requests = Some(limit.contingent_timer - Instant::now());
+                    }
+                    return Op::Put(limit);
                 }
 
                 // Only pixels that have actually been set count towards the contingent.
@@ -314,6 +326,11 @@ async fn process_request(
             }
         })
         .await;
+
+    if let Some(timeout) = timeout {
+        let response = SetPixelResponse::TooManyRequests(timeout.as_millis() as u64);
+        return send_response(ctx, response).await;
+    }
 
     if let Some(error) = set_pixel_error {
         return send_error(ctx, "Failed to set pixel", error).await;
@@ -342,6 +359,13 @@ async fn process_request(
     } else {
         SetPixelResponse::TooEarly(next_pixel)
     };
+
+    send_response(ctx, response).await?;
+
+    ControlFlow::Continue(())
+}
+
+async fn send_response(ctx: &mut WebSocketContext, response: SetPixelResponse) -> ControlFlow<()> {
     let response_json =
         serde_json::to_string(&response).expect("Websocket responses should always be valid");
 
