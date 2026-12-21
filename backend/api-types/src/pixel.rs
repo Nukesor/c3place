@@ -2,7 +2,11 @@ use std::{array::IntoIter, fmt::Display};
 
 use serde::{Deserialize, Serialize};
 
+/// The colors a pixel may have.
+///
+/// Json payloads use the variant name, the binary payloads use the integer.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[repr(u8)]
 pub enum Palette {
     Black = 0,
@@ -94,6 +98,7 @@ impl TryFrom<u8> for Palette {
 
 /// Json-serialized payload that should be sent when setting a pixel via the websocket.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SetPixelRequest {
     Pixel {
         floor: u8,
@@ -109,6 +114,7 @@ pub fn is_zero(value: &usize) -> bool {
 
 /// Json-serialized payload that will be received upon setting a pixel via the websocket.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SetPixelResponse {
     /// Pixel setting was successful.
     Success {
@@ -129,6 +135,8 @@ pub enum SetPixelResponse {
     /// The value specifies when the next pixel can be sent in milli-seconds.
     TooManyRequests(u64),
     /// Something went wrong, like a deserialization error.
+    ///
+    /// Usually, upon sending this, the server closes the socket.
     Error {
         message: String,
         source_error: String,
@@ -142,8 +150,12 @@ pub enum PixelFollowRequest {
     Floor(u8),
 }
 
-/// Json-serialized payload that should be sent when setting a pixel via the websocket.
+/// Json-serialized payload that is used in the pixel update websocket if something goes
+/// wrong.
+///
+/// Usually, upon sending this, the server closes the socket.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum PixelFollowResponse {
     /// Something went wrong, like a deserialization error.
     Error {

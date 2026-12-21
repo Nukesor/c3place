@@ -38,9 +38,41 @@ struct WebSocketContext {
     update_receiver: broadcast::Receiver<Pixel>,
 }
 
-/// The handler for websocket pixel updating requests.
+/// Websocket for following pixel updates of a specific floor
 ///
-/// After this completes, the actual switching from HTTP to websocket protocol will occur.
+/// After the upgrade, the server will push bulked pixel updates for that floor every few
+/// milliseconds.
+///
+/// The updates are sent as binary messages where every set pixel is 5 bytes and the pixels are sent
+/// in the correct temporal order.
+///
+/// Each 5-byte chunk is structured as follows:
+///
+/// - pixel[0-1]: `x` coordinate as big endian u16.
+/// - pixel[2-3]: `y` coordinate as big endian u16.
+/// - pixel[4]: The value of the `Palette` color as big endian u8.
+///
+/// If an unexpected error occurs, the server sends a json serialized `PixelFollowResponse` as text
+/// before closing the socket.
+///
+/// In case the client significantly lags behind, a `PixelFollowResponse` is also sent.
+///
+/// In all error cases, the client is expected to reload the floor image and to open a new socket.
+///
+/// Clients are not expected to send any text or binary messages and the server will simply close
+/// the socket if that happens.
+#[utoipa::path(
+    get,
+    path = "/api/update/floor/{floor}",
+    tag = "pixels",
+    params(
+        ("floor" = usize, Path, description = "Index of the floor to follow")
+    ),
+    responses(
+        (status = 101, description = "Switching to the websocket protocol"),
+        (status = 404, description = "Floor not found")
+    )
+)]
 pub async fn pixel_update_ws_handler(
     ws: WebSocketUpgrade,
     user_agent: Option<TypedHeader<headers::UserAgent>>,

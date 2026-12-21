@@ -1,6 +1,15 @@
 use std::{fs, path::PathBuf};
 
-use api_types::{CreateGroup, Group, RegisterIdentity, UpdateGroupProfile};
+use api_types::{
+    CreateGroup,
+    Group,
+    Palette,
+    PixelFollowResponse,
+    RegisterIdentity,
+    SetPixelRequest,
+    SetPixelResponse,
+    UpdateGroupProfile,
+};
 use color_eyre::eyre::Context;
 use utoipa::OpenApi;
 
@@ -16,6 +25,8 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
         group_list,
         group_update_profile,
         health,
+        pixel_setting_ws_handler,
+        pixel_update_ws_handler,
         register_identity,
         serve_floor,
     ),
@@ -24,7 +35,11 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
             CreateGroup,
             ErrorResponse,
             Group,
+            Palette,
+            PixelFollowResponse,
             RegisterIdentity,
+            SetPixelRequest,
+            SetPixelResponse,
             UpdateGroupProfile,
         )
     ),
@@ -33,6 +48,7 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
         (name = "identities", description = "Identity registration endpoints"),
         (name = "meta", description = "Meta endpoints"),
         (name = "media", description = "Rendered canvas images"),
+        (name = "pixels", description = "Websockets for setting pixels and following pixel updates"),
     ),
     info(
         title = "c3place API",
