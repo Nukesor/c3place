@@ -15,6 +15,7 @@ pub struct Model {
     pub y: i16,
     pub color: i16,
     pub created_at: DateTime<Utc>,
+    pub identity_id: i32,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

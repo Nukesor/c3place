@@ -77,8 +77,8 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
 
 /// Very temporary struct to clean up the channel initialization handling a bit.
 pub struct Channels {
-    pub render_senders: Vec<mpsc::Sender<Pixel>>,
-    pub render_receivers: Vec<mpsc::Receiver<Pixel>>,
+    pub render_senders: Vec<mpsc::Sender<(i32, Pixel)>>,
+    pub render_receivers: Vec<mpsc::Receiver<(i32, Pixel)>>,
 
     pub update_senders: Vec<broadcast::Sender<Pixel>>,
     pub update_receivers: Vec<broadcast::Receiver<Pixel>>,
@@ -115,7 +115,7 @@ pub fn init_channels(floor_count: usize) -> Channels {
 
 pub async fn init_app_state(
     config: &Config,
-    render_senders: Vec<mpsc::Sender<Pixel>>,
+    render_senders: Vec<mpsc::Sender<(i32, Pixel)>>,
     update_senders: Vec<broadcast::Sender<Pixel>>,
 ) -> Result<AppState> {
     let db = connect_and_migrate(&config.database_url)
@@ -147,7 +147,7 @@ pub async fn init_app_state(
 pub async fn init_workers(
     config: &Config,
     app_state: &AppState,
-    render_receivers: Vec<mpsc::Receiver<Pixel>>,
+    render_receivers: Vec<mpsc::Receiver<(i32, Pixel)>>,
 ) -> Result<()> {
     // Initialize all canvas logic
     for (floor, receiver) in render_receivers.into_iter().enumerate() {

@@ -29,7 +29,7 @@ pub struct Renderer {
     /// When the canvas was las rendered
     last_render: Instant,
     /// The mpsc receiver for pixels that were set by users..
-    receiver: Receiver<Pixel>,
+    receiver: Receiver<(i32, Pixel)>,
     /// At which interval the canvas should be redrawn in seconds.
     redraw_interval: u64,
 }
@@ -39,7 +39,7 @@ impl Renderer {
         config: &Config,
         floor: usize,
         db: DatabaseConnection,
-        rx: Receiver<Pixel>,
+        rx: Receiver<(i32, Pixel)>,
         rendered_images: Arc<RenderedImages>,
     ) -> Self {
         let canvas = &config.canvas;
@@ -90,7 +90,7 @@ impl Renderer {
             let next_render = self.last_render + redraw_interval;
             let _ = timeout_at(next_render, self.receiver.recv_many(&mut updates, 5000)).await;
             let mut pixel_models = Vec::with_capacity(updates.len());
-            for pixel in updates.drain(..) {
+            for (identity_id, pixel) in updates.drain(..) {
                 if let Err(error) = self.canvas.set_pixel(
                     pixel.x as usize,
                     pixel.y as usize,
@@ -105,6 +105,7 @@ impl Renderer {
                     x: Set(pixel.x as i16),
                     y: Set(pixel.y as i16),
                     color: Set(pixel.color as i16),
+                    identity_id: Set(identity_id),
                     ..Default::default()
                 });
             }

@@ -189,7 +189,7 @@ pub struct PixelSenders {
     /// The mpsc Senders to the image renderer.
     ///
     /// Each floor has its own channel
-    pub render_senders: Vec<mpsc::Sender<Pixel>>,
+    pub render_senders: Vec<mpsc::Sender<(i32, Pixel)>>,
 
     /// The broadcast Senders for the webhook worker.
     ///
@@ -201,7 +201,14 @@ pub struct PixelSenders {
 }
 
 impl PixelSenders {
-    pub async fn set_pixel(&self, floor: u8, x: u16, y: u16, color: Palette) -> Result<()> {
+    pub async fn set_pixel(
+        &self,
+        floor: u8,
+        x: u16,
+        y: u16,
+        color: Palette,
+        identity: i32,
+    ) -> Result<()> {
         // Check for valid floor.
         if floor as usize >= self.canvas_config.floor_count {
             bail!(
@@ -239,7 +246,7 @@ impl PixelSenders {
 
         // Send the pixel. This may block due to backpressure.
         render_sender
-            .send(pixel)
+            .send((identity, pixel))
             .await
             .expect("Failed to send pixel to render sender. Render thread must've died.");
 
