@@ -1,7 +1,11 @@
 use std::time::Duration;
 
-use api_types::{Palette, Pixel};
-use color_eyre::{Result, eyre::Context};
+use api_client::pixel::PixelSocket;
+use api_types::{Palette, Pixel, SetPixelResponse};
+use color_eyre::{
+    Result,
+    eyre::{Context, OptionExt},
+};
 use rstest::*;
 use tokio::time::timeout;
 
@@ -31,6 +35,67 @@ mod pixel_updates {
             .await
             .wrap_err("Timed out while waiting for the pixel update")??;
         assert_eq!(update, Some(vec![Pixel::new(3, 7, Palette::Red)]));
+
+        ctx.cleanup().await
+    }
+}
+
+mod spam_prevention {
+    use super::*;
+
+    /// Send a pixel request and wait for the response of the server.
+    async fn request_pixel(socket: &mut PixelSocket) -> Result<SetPixelResponse> {
+        socket.set_pixel(0, 3, 7, Palette::Red).await?;
+
+        timeout(Duration::from_secs(5), socket.next_response())
+            .await
+            .wrap_err("Timed out while waiting for the pixel response")??
+            .ok_or_eyre("Pixel socket closed unexpectedly")
+    }
+
+    /// Test that message spamming results in an accumulating timeout.
+    #[rstest]
+    #[tokio::test]
+    async fn test_timeout_increases_with_repeated_spam(
+        #[future] test_context: TestContext,
+    ) -> Result<()> {
+        let ctx = test_context.await;
+        let limit = &ctx.config.rate_limit;
+
+        let identity = create_identity(&ctx).await?;
+        let mut socket = identity.client.connect_pixel_socket().await?;
+
+        // Use up the available contingent.
+        for _ in 0..limit.contingent {
+            let response = request_pixel(&mut socket).await?;
+            assert!(
+                matches!(response, SetPixelResponse::Success { .. }),
+                "Expected the pixel to be set, got {response:?}"
+            );
+        }
+
+        // Requests without contingent should be tolerated up to the threshold.
+        for _ in 0..limit.requests_per_interval {
+            let response = request_pixel(&mut socket).await?;
+            assert!(
+                matches!(response, SetPixelResponse::TooEarly(_)),
+                "Expected a too early response, got {response:?}"
+            );
+        }
+
+        // Every further request results in an accumulating timeout.
+        let SetPixelResponse::TooManyRequests(first_timeout) = request_pixel(&mut socket).await?
+        else {
+            panic!("Expected a timeout for the first request above the threshold");
+        };
+        let SetPixelResponse::TooManyRequests(second_timeout) = request_pixel(&mut socket).await?
+        else {
+            panic!("Expected a timeout for the second request above the threshold");
+        };
+
+        // The second timeout is stacked on top of the first one.
+        let timeout_millis = limit.timeout_seconds * 1000;
+        assert_eq!(second_timeout, first_timeout + timeout_millis);
 
         ctx.cleanup().await
     }

@@ -152,6 +152,8 @@ async fn send_error(
 /// approach.
 ///
 /// Spamming messages, on the other hand, will result in timeouts.
+/// If you messed up bad and have a huge timeout, stop sending any requests for 30 minutes.
+/// After 30 minutes of inactivity, your timeout will be automatically reset.
 #[utoipa::path(
     get,
     path = "/api/pixel/send",
@@ -290,7 +292,10 @@ async fn process_request(
 
     // The error that's returned if something went wrong while setting the pixel.
     let mut set_pixel_error = None;
+    // Whether and how long the client got timeouted
     let mut timeout = None;
+    // Whether a pixel was successfully set
+    let mut pixel_was_set = false;
 
     let result = ctx
         .rate_limits
@@ -298,6 +303,8 @@ async fn process_request(
         .and_compute_with(|entry| {
             let set_pixel_error = &mut set_pixel_error;
             let too_many_requests = &mut timeout;
+            let pixel_was_set = &mut pixel_was_set;
+
             let number_id = ctx.identity_number_id;
             let request_limit = &ctx.config.requests_per_interval;
             let request_timeout = &ctx.config.timeout_seconds;
@@ -322,6 +329,8 @@ async fn process_request(
                 }
 
                 limit.update_timer(config, 1);
+                limit.requests_since_last_pixel = 0;
+                *pixel_was_set = true;
                 Op::Put(limit)
             }
         })
@@ -337,10 +346,10 @@ async fn process_request(
     }
 
     // The entry is only written if the pixel has been set.
-    let (pixel_set, limit) = match result {
-        CompResult::Inserted(entry) | CompResult::ReplacedWith(entry) => (true, entry.into_value()),
-        CompResult::Unchanged(entry) => (false, entry.into_value()),
-        _ => (false, RateLimitEntry::default()),
+    let limit = match result {
+        CompResult::Inserted(entry) | CompResult::ReplacedWith(entry) => entry.into_value(),
+        CompResult::Unchanged(entry) => entry.into_value(),
+        _ => RateLimitEntry::default(),
     };
 
     // The contingent grows by one pixel every `seconds_per_pixel` seconds after the timer.
@@ -351,7 +360,7 @@ async fn process_request(
         .saturating_duration_since(Instant::now())
         .as_millis() as u64;
 
-    let response = if pixel_set {
+    let response = if pixel_was_set {
         SetPixelResponse::Success {
             contingent: contingent as usize,
             next_pixel,
