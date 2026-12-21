@@ -147,7 +147,7 @@ impl DOMCanvas {
         spawn(async move {
             if let Some(Ok(socket)) = &mut *socket.write() {
                 let _ = socket
-                    .set_pixel(1, canvas_point.x as u16, canvas_point.y as u16, color)
+                    .set_pixel(0, canvas_point.x as u16, canvas_point.y as u16, color)
                     .await;
             };
         });
