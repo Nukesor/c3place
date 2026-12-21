@@ -166,9 +166,7 @@ async fn run_chaos_client(
                 }
 
                 // Wait until the next pixel can be set.
-                if let Some(wait) = next_pixel {
-                    sleep_until(Instant::now() + Duration::from_millis(wait)).await;
-                }
+                sleep_until(Instant::now() + Duration::from_millis(next_pixel)).await;
             }
             // We were too fast, wait until the next pixel can be set.
             Some(SetPixelResponse::TooEarly(wait) | SetPixelResponse::TooManyRequests(wait)) => {

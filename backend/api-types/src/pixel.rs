@@ -99,8 +99,7 @@ pub enum SetPixelResponse {
         #[serde(skip_serializing_if = "is_zero", default)]
         contingent: usize,
         /// When the next pixel can be sent in milli-seconds
-        #[serde(skip_serializing_if = "Option::is_none", default)]
-        next_pixel: Option<u64>,
+        next_pixel: u64,
     },
     /// You still have to wait a bit for the next pixel to be set.
     ///

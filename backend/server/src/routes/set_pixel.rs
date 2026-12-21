@@ -337,8 +337,7 @@ async fn process_request(
     let response = if pixel_set {
         SetPixelResponse::Success {
             contingent: contingent as usize,
-            // With some contingent left, the next pixel can be sent right away.
-            next_pixel: (contingent == 0).then_some(next_pixel),
+            next_pixel,
         }
     } else {
         SetPixelResponse::TooEarly(next_pixel)
