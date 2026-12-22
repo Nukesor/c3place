@@ -1,9 +1,3 @@
-mod error;
-pub mod group;
-pub mod identity;
-mod image;
-pub mod pixel;
-
 pub use api_types as types;
 use bytes::Bytes;
 pub use error::{ApiError, ApiResult};
@@ -11,6 +5,13 @@ use reqwest::{
     Client,
     header::{HeaderMap, HeaderValue},
 };
+
+mod error;
+mod group;
+mod identity;
+mod image;
+mod info;
+pub mod pixel;
 
 /// HTTP client for communicating with the backend API.
 #[derive(Clone)]

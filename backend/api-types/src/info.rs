@@ -1,0 +1,11 @@
+use serde::{Deserialize, Serialize};
+
+/// Information about pixel setting rate limits.
+#[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Limits {
+    /// How long clients have to wait to set another pixel in seconds.
+    pub seconds_per_pixel: u64,
+    /// The max amount of accumulated pixels a user may set at once.
+    pub contingent: u64,
+}

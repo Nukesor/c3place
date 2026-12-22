@@ -15,6 +15,7 @@ mod group;
 mod health;
 mod identity;
 mod image;
+mod info;
 mod set_pixel;
 mod update_pixels;
 
@@ -23,6 +24,7 @@ pub use group::*;
 pub use health::*;
 pub use identity::*;
 pub use image::*;
+pub use info::*;
 pub use set_pixel::*;
 pub use update_pixels::*;
 
@@ -56,6 +58,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/identity", post(register_identity))
         .route("/api/groups/{id}", get(group_get))
         .route("/api/floor/{floor}", get(serve_floor))
+        .route("/api/info/limits", get(serve_rate_limits))
         .route("/api/pixel/send", any(pixel_setting_ws_handler))
         .route("/api/update/floor/{floor}", any(pixel_update_ws_handler))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))
