@@ -72,20 +72,9 @@ impl DOMCanvas {
         self.element.set(Some(converted));
     }
 
-    pub fn set_canvas_image(&self, image: Resource<anyhow::Result<ImageBitmap>>) {
+    pub fn set_canvas_image(&self, image: ImageBitmap) {
         let Some(canvas) = &*self.element.read() else {
             return;
-        };
-        let image = image.read();
-        let image = match &*image {
-            Some(Ok(image)) => image,
-            Some(Err(e)) => {
-                tracing::error!("{e:?}");
-                return;
-            }
-            None => {
-                return;
-            }
         };
         canvas.set_width(image.width());
         canvas.set_height(image.height());
@@ -96,7 +85,7 @@ impl DOMCanvas {
             .dyn_into::<web_sys::CanvasRenderingContext2d>()
             .unwrap();
         context
-            .draw_image_with_image_bitmap(image, 0.0, 0.0)
+            .draw_image_with_image_bitmap(&image, 0.0, 0.0)
             .unwrap();
     }
 

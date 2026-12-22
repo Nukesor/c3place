@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use api_types::{Palette, Pixel, PixelFollowResponse, SetPixelRequest, SetPixelResponse};
+use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade, WebSocket};
 
@@ -100,6 +101,45 @@ pub struct PixelUpdateSocket {
 }
 
 impl PixelUpdateSocket {
+    /// Get the initial image as a [`Bytes`] array.
+    pub async fn initial_image(&mut self) -> ApiResult<Bytes> {
+        while let Some(message) = self.socket.next().await {
+            let message = message.map_err(network_error)?;
+
+            match message {
+                Message::Binary(bytes) => {
+                    return Ok(bytes);
+                }
+                Message::Text(_) => {
+                    let PixelFollowResponse::Error {
+                        message,
+                        source_error,
+                    } = message
+                        .json()
+                        .map_err(|e| ApiError::Decode(e.to_string()))?;
+
+                    return Err(ApiError::Socket {
+                        message,
+                        source_error,
+                    });
+                }
+                Message::Close { .. } => {
+                    return Err(ApiError::Socket {
+                        message: "Socket closed during initial image transfer".into(),
+                        source_error: "Socket closed unexpectedly".into(),
+                    });
+                }
+                // Ping/pong is handled automatically.
+                _ => continue,
+            }
+        }
+
+        Err(ApiError::Socket {
+            message: "Socket didn't send initial image transfer".into(),
+            source_error: "Socket closed unexpectedly".into(),
+        })
+    }
+
     /// Wait for the next pixels that were set on the subscribed floor.
     ///
     /// The pixels arrive in the order they were set.

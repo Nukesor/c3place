@@ -11,9 +11,8 @@ use gloo_timers::future::sleep;
 
 use crate::{
     logic::{
-        self,
         api_client::api_call,
-        dom_canvas::{DOMCanvas, use_dom_canvas},
+        dom_canvas::{DOMCanvas, bytes_to_webp_image, use_dom_canvas},
     },
     state::pointer_state::{DragState, PaintState, PointerState},
 };
@@ -32,19 +31,8 @@ pub fn PaintedCanvas() -> Element {
     let pixel_socket =
         use_resource(move || api_call(|c| async move { c.connect_pixel_socket().await }));
 
-    // Initial image to render on the canvas
-    let mut image = use_resource(|| async move {
-        let bytes = api_call(|client| async move { client.get_floor_image(0).await }).await?;
-
-        logic::dom_canvas::bytes_to_webp_image(&bytes).await
-    });
-
-    // TODO: Right now, the initial sync is slightly out-of-date.
-    // We need some kind of mechanism to either:
-    // - Pull all updates since last redraw
-    // - Pull a new image after some time **but** also correctly sync the pixel update stream with
-    //   that change. I.e. the updater socket might get some pixels that actually belong to the next
-    //   rendered image, but that image is pulled just a bit afterwards.
+    // Connects to the updater websocket, pulls the initial image via that websocket and apply the
+    // following pixel updates to the canvas.
     use_future(move || async move {
         loop {
             let socket = api_call(|c| async move { c.connect_pixel_update_socket(0).await }).await;
@@ -57,6 +45,27 @@ pub fn PaintedCanvas() -> Element {
                 }
             };
 
+            // The first request is the intial webp-encoded image.
+            match socket.initial_image().await {
+                Ok(image_bytes) => {
+                    let decoded = match bytes_to_webp_image(&image_bytes).await {
+                        Ok(decoded) => decoded,
+                        Err(err) => {
+                            tracing::error!("Initial image sync failed, reloading canvas: {err}");
+                            sleep(Duration::from_secs(1)).await;
+                            continue;
+                        }
+                    };
+                    canvas.set_canvas_image(decoded)
+                }
+                Err(err) => {
+                    tracing::error!("Initial image sync failed, reloading canvas: {err}");
+                    sleep(Duration::from_secs(1)).await;
+                    continue;
+                }
+            }
+
+            // All follow-up messages are bulked pixel updates
             loop {
                 match socket.next_update().await {
                     Ok(Some(pixels)) => canvas.update_canvas_pixels(pixels),
@@ -69,12 +78,9 @@ pub fn PaintedCanvas() -> Element {
             }
 
             // The connection is gone. Do a full reload.
-            image.restart();
             sleep(Duration::from_secs(1)).await;
         }
     });
-
-    use_effect(move || canvas.set_canvas_image(image));
 
     rsx! {
         div {
