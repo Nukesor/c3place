@@ -4,13 +4,14 @@ use axum::body::Bytes;
 
 use crate::{route_prelude::*, state::RenderedImages};
 
-/// Server the image for a specific floor
+/// Serve the image for a specific floor
 #[utoipa::path(
     get,
     path = "/api/floor/{floor}",
     tag = "media",
     responses(
         (status = 200, description = "Image successfully returned", headers(
+            ("Content-Type" = String, description = "The content type"),
             ("Content-Type" = String, description = "The content type"),
         )),
         (status = 404, description = "Floor not found"),

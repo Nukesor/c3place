@@ -1,7 +1,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicI32, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -76,7 +76,7 @@ impl AppState {
 /// A statically initialized slice that holds all image data
 #[derive(Debug)]
 pub struct RenderedImages {
-    images: Box<[RenderedImage]>,
+    images: Box<[ArcSwap<RenderedImage>]>,
 }
 
 impl RenderedImages {
@@ -102,7 +102,7 @@ impl RenderedImages {
     // Set the image for a specific floor.
     //
     // Returns an error if the floor doesn't exist.
-    pub fn set_floor_image(&self, floor: usize, image: Bytes) -> Result<()> {
+    pub fn set_floor_image(&self, floor: usize, render_id: i32, image: Bytes) -> Result<()> {
         let Some(floor) = self.images.get(floor) else {
             bail!("Tried to set image for floor {floor} that doesn't exist.")
         };
@@ -131,14 +131,23 @@ impl RenderedImages {
 /// the bytes around without having to copy it.
 #[derive(Debug)]
 pub struct RenderedImage {
-    image: ArcSwap<Bytes>,
+    /// The bytes of the last rendered image, together with its render_id.
+    ///
+    /// The render_id is the id of the `rendered_image` database model.
+    image: Arc<Bytes>,
+
+    /// The id of the `rendered_image` database model that's associated with this image.
+    ///
+    /// We need this to serve users any pixels they missed during the initial sync.
+    render_id: i32,
 }
 
 impl RenderedImage {
     /// Create a new rendered Image with an empty byte vector.
     pub fn new_empty() -> Self {
         Self {
-            image: ArcSwap::new(Arc::new(Bytes::new())),
+            image: Arc::new(Bytes::new()),
+            render_id: 0,
         }
     }
 }
