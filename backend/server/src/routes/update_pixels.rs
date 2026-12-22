@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, ops::ControlFlow, time::Duration};
 
-use api_types::{Pixel, PixelFollowResponse};
+use api_types::{Palette, Pixel, PixelFollowResponse};
 use axum::{
     body::Bytes,
     extract::{
@@ -11,6 +11,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::{TypedHeader, headers};
+use c3place_db::DbClient;
+use color_eyre::eyre::Context;
 use futures::FutureExt;
 use shared::log_prelude::*;
 use tokio::{
@@ -18,7 +20,10 @@ use tokio::{
     time::{Instant, sleep},
 };
 
-use crate::{route_prelude::*, state::PixelSenders};
+use crate::{
+    route_prelude::*,
+    state::{PixelSenders, RenderedImages},
+};
 
 // Update interaval in ms;
 // TODO: Make configurable
@@ -32,6 +37,7 @@ const PING_INTERVAL: u64 = 20;
 
 /// All context that we need during a single websocket connection.
 struct WebSocketContext {
+    floor: usize,
     socket: WebSocket,
     addr: SocketAddr,
     /// The broadcast update receiver for the subscribed floor.
@@ -40,11 +46,16 @@ struct WebSocketContext {
 
 /// Websocket for following pixel updates of a specific floor
 ///
-/// After the upgrade, the server will push bulked pixel updates for that floor every few
-/// milliseconds.
+/// After the upgrade, the server will push the full image as a byte message.
+/// The image is webp encoded.
 ///
-/// The updates are sent as binary messages where every set pixel is 5 bytes and the pixels are sent
-/// in the correct temporal order.
+/// All follow-up messages after that are bulked pixel updates for that floor, which are sent every
+/// few milliseconds.
+/// When no updates happen on a floor, the server regularly sends pings to keep the connection
+/// alive.
+///
+/// The pixel updates are sent as binary messages where every set pixel is 5 bytes and the pixels
+/// are sent in the correct temporal order.
 ///
 /// Each 5-byte chunk is structured as follows:
 ///
@@ -78,7 +89,9 @@ pub async fn pixel_update_ws_handler(
     user_agent: Option<TypedHeader<headers::UserAgent>>,
     Path(floor): Path<usize>,
     senders: PixelSenders,
+    images: RenderedImages,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    db: DbClient,
 ) -> Response {
     let user_agent = if let Some(TypedHeader(user_agent)) = user_agent {
         user_agent.to_string()
@@ -93,22 +106,37 @@ pub async fn pixel_update_ws_handler(
     };
 
     // Subscribe to the broadcast channel.
+    // We do this **before** we start sending the last rendered image.
+    //
+    // That way, we already start receiving pixel updates while we're doing the initial sync.
+    // As a result, some pixels might get sent twice, but the client will be fully in sync.
     let update_receiver = sender.subscribe();
 
     // Finalize the upgrade process by returning upgrade callback.
     ws.on_upgrade(move |socket| {
-        handle_pixel_setting(WebSocketContext {
-            socket,
-            addr,
-            update_receiver,
-        })
+        handle_pixel_updates(
+            WebSocketContext {
+                floor,
+                socket,
+                addr,
+                update_receiver,
+            },
+            images,
+            db,
+        )
     })
     .into_response()
 }
 
 /// Actual websocket statemachine handling to send pixel updates.
-async fn handle_pixel_setting(mut ctx: WebSocketContext) {
+async fn handle_pixel_updates(mut ctx: WebSocketContext, images: RenderedImages, db: DbClient) {
     let addr = ctx.addr;
+
+    // Send the full last rendered image and all pixels since then.
+    if let Err(error) = initial_sync(&mut ctx, images, db).await {
+        println!("Failed to send initial image and sync to {addr}: {error}");
+        return;
+    };
 
     // Send a ping (unsupported by some browsers) just to kick things off and get a response
     if ctx
@@ -257,6 +285,61 @@ async fn process_message(message: Message, ctx: &mut WebSocketContext) -> Contro
         }
     }
     ControlFlow::Continue(())
+}
+
+/// Initial synchronization of the client.
+///
+/// Send the image, as well as all pixels since when that image was drawn.
+async fn initial_sync(
+    ctx: &mut WebSocketContext,
+    images: RenderedImages,
+    db: DbClient,
+) -> color_eyre::Result<()> {
+    let rendered_image = images.get_floor_image(ctx.floor).unwrap();
+    let render_id = rendered_image.render_id;
+
+    ctx.socket
+        .send(Message::Binary(rendered_image.image))
+        .await
+        .wrap_err("Failed to send image")?;
+
+    // A render id of 0 indicates that this floor hasn't been rendered yet.
+    // This is only an issue in debug, but in this case, just send all pixels of the floor.
+    let last_pixel_id = if render_id == 0 {
+        0
+    } else {
+        db.get_rendered_image(render_id).await?.last_pixel_id
+    };
+    // Get all pixels since the last render.
+    let pixels = db
+        .pixels_for_floor_after(last_pixel_id, ctx.floor as i16)
+        .await?;
+
+    if pixels.is_empty() {
+        return Ok(());
+    }
+
+    // Convert the initial pixels into a new update payload
+    let mut updates = Vec::new();
+    for db_pixel in pixels {
+        updates.extend(
+            Pixel {
+                x: db_pixel.x as u16,
+                y: db_pixel.y as u16,
+                color: Palette::try_from(db_pixel.color as u8)
+                    .wrap_err_with(|| format!("Found invalid color in db: {}", db_pixel.color))?,
+            }
+            .into_u64(),
+        );
+    }
+
+    // Send the payload. Kill the socket if this fails.
+    ctx.socket
+        .send(Message::Binary(updates.into()))
+        .await
+        .wrap_err("Failed sending initial pixel update.")?;
+
+    Ok(())
 }
 
 /// Convenience error handler

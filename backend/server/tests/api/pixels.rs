@@ -28,6 +28,12 @@ mod pixel_updates {
         // Subscribe first, as only pixels that are set afterwards are received.
         let mut update_socket = ctx.client.connect_pixel_update_socket(0).await?;
 
+        // The first message is the rendered image of the floor.
+        let image = timeout(Duration::from_secs(5), update_socket.initial_image())
+            .await
+            .wrap_err("Timed out while waiting for the initial image")??;
+        assert!(!image.is_empty(), "Expected a rendered image");
+
         let mut pixel_socket = identity.client.connect_pixel_socket().await?;
         pixel_socket.set_pixel(0, 3, 7, Palette::Red).await?;
 

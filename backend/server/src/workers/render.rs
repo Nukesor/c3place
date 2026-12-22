@@ -269,13 +269,12 @@ impl Renderer {
             .await
             .wrap_err("Failed to write rendered image to disk.")?;
 
-        // Then set the image.
-        self.rendered_images
-            .set_floor_image(self.floor, render_id, Bytes::from(image_bytes))?;
-
         db.commit()
             .await
             .wrap_err("Failed to commit rendered image entry")?;
+
+        self.rendered_images
+            .set_floor_image(self.floor, render_id, Bytes::from(image_bytes))?;
 
         Ok(())
     }

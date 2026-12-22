@@ -1,6 +1,16 @@
 use crate::{models::rendered_image, storage_prelude::*};
 
 impl DbClient {
+    /// Get a image image by id.
+    pub async fn get_rendered_image(&self, id: i32) -> Result<rendered_image::Model, DbErr> {
+        rendered_image::Entity::find_by_id(id)
+            .one(&self.tx)
+            .await?
+            .ok_or(DbErr::RecordNotFound(
+                "Rendered image not found".to_string(),
+            ))
+    }
+
     /// Record that an image was rendered.
     ///
     /// `last_pixel_id` is the last pixel that was set on this image.
