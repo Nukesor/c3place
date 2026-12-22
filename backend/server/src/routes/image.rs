@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use axum::body::Bytes;
 
 use crate::{route_prelude::*, state::RenderedImages};
@@ -19,10 +17,10 @@ use crate::{route_prelude::*, state::RenderedImages};
     )
 )]
 pub async fn serve_floor(
-    images: Arc<RenderedImages>,
+    images: RenderedImages,
     Path(floor): Path<usize>,
 ) -> Result<(StatusCode, [(String, String); 1], Bytes), ApiError> {
-    let Some(image_bytes) = (*images).get_floor_image_bytes(floor) else {
+    let Some(image_bytes) = images.get_floor_image_bytes(floor) else {
         return Err(ApiError::FloorNotFound { floor });
     };
 

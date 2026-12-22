@@ -1,7 +1,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicI32, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -41,7 +41,7 @@ pub struct AppState {
 
     /// Regularly pre-rendered images for full-syncs on client connect.
     /// This is updated by the render worker.
-    pub rendered_images: Arc<RenderedImages>,
+    pub rendered_images: RenderedImages,
 
     /// The per identity rate limit cache for pixel setting.
     pub rate_limits: RateLimitCache,
@@ -54,7 +54,7 @@ impl AppState {
         config: &Config,
         verifier: VerifyingKey,
         pixel_senders: PixelSenders,
-        rendered_images: Arc<RenderedImages>,
+        rendered_images: RenderedImages,
     ) -> Self {
         AppState {
             db,
@@ -74,9 +74,15 @@ impl AppState {
 }
 
 /// A statically initialized slice that holds all image data
-#[derive(Debug)]
+///
+/// The image of each floor lives in an [`ArcSwap`] for serving.
+/// `ArcSwap` allows us to always get a successful read, while the background worker may write the
+/// image data. `ArcSwap` then atomically swaps to the new state once the writer is done.
+///
+/// The slice is shared via an [`Arc`], which makes this struct cheap to clone.
+#[derive(Clone, Debug)]
 pub struct RenderedImages {
-    images: Box<[ArcSwap<RenderedImage>]>,
+    images: Arc<[ArcSwap<RenderedImage>]>,
 }
 
 impl RenderedImages {
@@ -84,19 +90,20 @@ impl RenderedImages {
     pub fn new(floors: usize) -> Self {
         let mut images = Vec::new();
         for _ in 0..floors {
-            images.push(RenderedImage::new_empty());
+            images.push(ArcSwap::from_pointee(RenderedImage::new_empty()));
         }
 
         Self {
-            images: images.into_boxed_slice(),
+            images: images.into(),
         }
     }
 
     // Return the image for a specific floor.
     //
     // Returns `None` if the requested floor doesn't exist.
-    pub fn get_floor_image(&self, floor: usize) -> Option<&RenderedImage> {
-        self.images.get(floor)
+    pub fn get_floor_image(&self, floor: usize) -> Option<RenderedImage> {
+        let floor = self.images.get(floor)?;
+        Some(RenderedImage::clone(&floor.load()))
     }
 
     // Set the image for a specific floor.
@@ -108,45 +115,40 @@ impl RenderedImages {
         };
 
         // Store the new image
-        floor.image.store(Arc::new(image));
+        floor.store(Arc::new(RenderedImage { image, render_id }));
 
         Ok(())
     }
 
-    // Return a copy of the image bytes RefCell for a specific floor.
+    // Return a copy of the image bytes for a specific floor.
     //
     // Returns `None` if the requested floor doesn't exist.
     pub fn get_floor_image_bytes(&self, floor: usize) -> Option<Bytes> {
         let floor = self.images.get(floor)?;
-        Some((**floor.image.load()).clone())
+        Some(floor.load().image.clone())
     }
 }
 
-/// The rendered image for a single floor in an [`ArcSwap`] for serving.
-///
-/// ArcSwap allows us to always get a successful read, while the background worker may write the
-/// image data. `ArcSwap` then atomically swaps to the new state once the writer is done.
+/// The rendered image for a single floor.
 ///
 /// The image bytes live in a [`Bytes`] struct, which is a reference counter and allows us to pass
 /// the bytes around without having to copy it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct RenderedImage {
-    /// The bytes of the last rendered image, together with its render_id.
-    ///
-    /// The render_id is the id of the `rendered_image` database model.
-    image: Arc<Bytes>,
+    /// The bytes of the last rendered image.
+    pub image: Bytes,
 
     /// The id of the `rendered_image` database model that's associated with this image.
     ///
     /// We need this to serve users any pixels they missed during the initial sync.
-    render_id: i32,
+    pub render_id: i32,
 }
 
 impl RenderedImage {
     /// Create a new rendered Image with an empty byte vector.
     pub fn new_empty() -> Self {
         Self {
-            image: Arc::new(Bytes::new()),
+            image: Bytes::new(),
             render_id: 0,
         }
     }
@@ -262,13 +264,6 @@ impl PixelSenders {
         // Broadcast the pixel to all update websockets of this floor.
         // Sending only fails if nobody is subscribed, which is fine.
         let _ = update_sender.send(pixel);
-
-        // TODO: Do this once the bulk updater exists
-        // Send the pixel to the pixel bulk updater. This may block due to backpressure.
-        //self.bulker_sender
-        //    .send((floor, (x, y, color)))
-        //    .await
-        //    .expect("Failed to send pixel to bulker sender. Bulker thread must've died.");
 
         Ok(())
     }

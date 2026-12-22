@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use axum::{extract::FromRequestParts, http::request::Parts};
 
 use crate::{
@@ -8,7 +6,7 @@ use crate::{
 };
 
 /// Extractor for getting the global [`VerifyingKey`] in a request
-impl FromRequestParts<AppState> for Arc<RenderedImages> {
+impl FromRequestParts<AppState> for RenderedImages {
     type Rejection = ApiError;
 
     async fn from_request_parts(

@@ -1,4 +1,4 @@
-use std::{fs::create_dir_all, sync::Arc, time::Duration};
+use std::{fs::create_dir_all, time::Duration};
 
 use api_types::{Palette, Pixel};
 use axum::body::Bytes;
@@ -21,7 +21,7 @@ pub struct Renderer {
     /// Database handle that's required to persist pixels and rendered image entries.
     db: DatabaseConnection,
     /// The shared image state that's updated after each render.
-    rendered_images: Arc<RenderedImages>,
+    rendered_images: RenderedImages,
     /// The id of the last pixel that has been written to the database.
     last_pixel_id: Option<i32>,
     /// The canvas to draw on and render from
@@ -40,7 +40,7 @@ impl Renderer {
         floor: usize,
         db: DatabaseConnection,
         rx: Receiver<(i32, Pixel)>,
-        rendered_images: Arc<RenderedImages>,
+        rendered_images: RenderedImages,
     ) -> Self {
         let canvas = &config.canvas;
         Self {
@@ -154,7 +154,7 @@ impl Renderer {
                 .wrap_err("Failed to encode the empty canvas")?;
 
             self.rendered_images
-                .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+                .set_floor_image(self.floor, 0, Bytes::from(image_bytes))?;
 
             return Ok(());
         };
@@ -199,8 +199,11 @@ impl Renderer {
             self.full_render(pixel.id).await?;
         } else {
             // If no additional pixel exist, just serve the full restored image.
-            self.rendered_images
-                .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+            self.rendered_images.set_floor_image(
+                self.floor,
+                last_render.id,
+                Bytes::from(image_bytes),
+            )?;
         }
 
         info!(
@@ -257,19 +260,18 @@ impl Renderer {
             .await
             .wrap_err("Failed to create rendered image entry")?;
 
-        let id = rendered_image.id;
+        let render_id = rendered_image.id;
 
         // Write the image to disk.
         // We can safely unwrap here, as the location was set when the worker was started.
-        let path = self.config.image_location(self.floor, id).unwrap();
+        let path = self.config.image_location(self.floor, render_id).unwrap();
         fs::write(path, &image_bytes)
             .await
             .wrap_err("Failed to write rendered image to disk.")?;
 
         // Then set the image.
         self.rendered_images
-            .as_ref()
-            .set_floor_image(self.floor, Bytes::from(image_bytes))?;
+            .set_floor_image(self.floor, render_id, Bytes::from(image_bytes))?;
 
         db.commit()
             .await

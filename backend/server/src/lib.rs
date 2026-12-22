@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::net::SocketAddr;
 
 use api_types::Pixel;
 use c3place_db::connect_and_migrate;
@@ -126,7 +126,7 @@ pub async fn init_app_state(
         .wrap_err("Failed to read public signature verification key")?;
 
     // Initialize the global image state
-    let rendered_images = Arc::new(RenderedImages::new(config.canvas.floor_count));
+    let rendered_images = RenderedImages::new(config.canvas.floor_count);
 
     let pixel_senders = PixelSenders {
         render_senders,
