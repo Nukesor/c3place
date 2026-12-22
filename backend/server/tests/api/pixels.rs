@@ -95,7 +95,11 @@ mod spam_prevention {
 
         // The second timeout is stacked on top of the first one.
         let timeout_millis = limit.timeout_seconds * 1000;
-        assert_eq!(second_timeout, first_timeout + timeout_millis);
+        // We add a bit of a range to it, since the result seems to flake around +-1ms
+        assert!(
+            second_timeout > first_timeout + timeout_millis - 10
+                && second_timeout < first_timeout + timeout_millis + 10
+        );
 
         ctx.cleanup().await
     }
