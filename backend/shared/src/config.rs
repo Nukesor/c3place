@@ -106,8 +106,8 @@ impl Default for CanvasConfig {
         // - Q: 100, M: 6 = >110ms per draw
         Self {
             tile_size: 128,
-            tiles_amount_x: 15,
-            tiles_amount_y: 10,
+            tiles_amount_x: 32,
+            tiles_amount_y: 15,
             image_location: None,
             floor_count: 2,
             redraw_interval: 5,

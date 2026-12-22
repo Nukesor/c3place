@@ -19,7 +19,7 @@ use crate::{
 
 /// Shows pixels painted by users
 #[component]
-pub fn PaintedCanvas() -> Element {
+pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
     // Used for rendering the canvas, and any calculations for panning and zooming
     let mut canvas = use_dom_canvas();
     // Used to capture pointer input for panning and zooming
@@ -104,6 +104,10 @@ pub fn PaintedCanvas() -> Element {
                 class: "canvas-transform",
                 style: canvas.style_for_transform(),
                 canvas { onmounted: move |el| { canvas.set_element(el) } }
+                if show_floor_plan() {
+                    // TODO: Parameterize the floor plan url
+                    img { class: "floor-plan", src: "/floor_0.png" , alt: "" }
+                }
                 if let PaintState::Painting { hover_position: Some(hover_position), color } = &*pointer
                     .painting
                     .read()

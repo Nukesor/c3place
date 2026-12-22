@@ -24,6 +24,20 @@
             will-change: transform;
         }
 
+        /* Render the floor plan on top of the canvas. We need it to pans and zoom in sync with the canvas. */
+        .floor-plan {
+            position: absolute;
+            top: 0;
+            left: 0;
+            max-width: none;
+            opacity: 0.4;
+            /* No smoothing */
+            image-rendering: pixelated;
+            /* Pass user events to the canvas */
+            pointer-events: none;
+            user-select: none;
+        }
+
         .pixel-preview {
             width: 1px;
             height: 1px;
