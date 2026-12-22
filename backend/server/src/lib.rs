@@ -99,7 +99,7 @@ pub fn init_channels(floor_count: usize) -> Channels {
         render_senders.push(sx);
         render_receivers.push(rx);
 
-        // Create a new broadcast channel per floor for the renderer
+        // Create a new broadcast channel per floor for the pixel update websockets
         let (sx, rx) = broadcast::channel(5000);
         update_senders.push(sx);
         update_receivers.push(rx);
@@ -157,6 +157,7 @@ pub async fn init_workers(
             floor,
             app_state.db.clone(),
             receiver,
+            app_state.pixel_senders.update_senders[floor].clone(),
             app_state.rendered_images.clone(),
         );
 

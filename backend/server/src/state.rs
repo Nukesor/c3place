@@ -202,9 +202,9 @@ pub struct PixelSenders {
     /// Each floor has its own channel
     pub render_senders: Vec<mpsc::Sender<(i32, Pixel)>>,
 
-    /// The broadcast Senders for the webhook worker.
+    /// The broadcast Senders for the pixel update websockets.
     ///
-    /// Each floor has its own channel
+    /// Each floor has its own channel.
     pub update_senders: Vec<broadcast::Sender<Pixel>>,
 
     /// A copy of the canvas config for early validation of pixel setting validity.
@@ -248,11 +248,6 @@ impl PixelSenders {
             .get(floor as usize)
             .wrap_err("Got invalid floor. This error is unexpected")?;
 
-        let update_sender = self
-            .update_senders
-            .get(floor as usize)
-            .wrap_err("Got invalid floor. This error is unexpected")?;
-
         let pixel = Pixel::new(x, y, color);
 
         // Send the pixel. This may block due to backpressure.
@@ -260,10 +255,6 @@ impl PixelSenders {
             .send((identity, pixel))
             .await
             .expect("Failed to send pixel to render sender. Render thread must've died.");
-
-        // Broadcast the pixel to all update websockets of this floor.
-        // Sending only fails if nobody is subscribed, which is fine.
-        let _ = update_sender.send(pixel);
 
         Ok(())
     }

@@ -6,7 +6,7 @@ use c3place_db::{ActiveValue::Set, DatabaseConnection, DbClient, models::pixel};
 use shared::{Config, config::CanvasConfig, eyre_prelude::*, log_prelude::*};
 use tokio::{
     fs,
-    sync::mpsc::Receiver,
+    sync::{broadcast, mpsc::Receiver},
     time::{Instant, sleep_until, timeout_at},
 };
 
@@ -26,10 +26,12 @@ pub struct Renderer {
     last_pixel_id: Option<i32>,
     /// The canvas to draw on and render from
     pub canvas: Canvas,
-    /// When the canvas was las rendered
+    /// When the canvas was last rendered
     last_render: Instant,
-    /// The mpsc receiver for pixels that were set by users..
+    /// The mpsc receiver for pixels that were set by users.
     receiver: Receiver<(i32, Pixel)>,
+    /// The sender to broadcast persisted pixels to the update websockets of this floor.
+    update_sender: broadcast::Sender<Pixel>,
     /// At which interval the canvas should be redrawn in seconds.
     redraw_interval: u64,
 }
@@ -40,6 +42,7 @@ impl Renderer {
         floor: usize,
         db: DatabaseConnection,
         rx: Receiver<(i32, Pixel)>,
+        update_sender: broadcast::Sender<Pixel>,
         rendered_images: RenderedImages,
     ) -> Self {
         let canvas = &config.canvas;
@@ -58,6 +61,7 @@ impl Renderer {
             ),
             last_render: Instant::now() - Duration::from_hours(1),
             receiver: rx,
+            update_sender,
             redraw_interval: canvas.redraw_interval,
         }
     }
@@ -90,6 +94,7 @@ impl Renderer {
             let next_render = self.last_render + redraw_interval;
             let _ = timeout_at(next_render, self.receiver.recv_many(&mut updates, 5000)).await;
             let mut pixel_models = Vec::with_capacity(updates.len());
+            let mut set_pixels = Vec::with_capacity(updates.len());
             for (identity_id, pixel) in updates.drain(..) {
                 if let Err(error) = self.canvas.set_pixel(
                     pixel.x as usize,
@@ -108,10 +113,19 @@ impl Renderer {
                     identity_id: Set(identity_id),
                     ..Default::default()
                 });
+                set_pixels.push(pixel);
             }
             // Bulk-insert pixels into the DB.
             // This should happen first, in case something went wrong with the render logic.
             self.persist_pixels(pixel_models).await?;
+
+            // Broadcast the pixels to all update websockets of this floor.
+            // This must happens after the pixels are persisted, so that a websocket that subscribes
+            // during its initial sync finds every pixel that's either in the database or in the
+            // broadcast.
+            for pixel in set_pixels {
+                let _ = self.update_sender.send(pixel);
+            }
 
             // Render the canvas every few seconds and update writer
             if self.last_render.elapsed() >= redraw_interval {
