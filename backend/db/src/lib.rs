@@ -26,7 +26,6 @@ pub(crate) mod storage_prelude {
 }
 
 use color_eyre::eyre::{ContextCompat, Result, WrapErr};
-use sea_orm::ConnectionTrait;
 pub use sea_orm::{
     ActiveValue,
     Database,
@@ -34,6 +33,7 @@ pub use sea_orm::{
     DatabaseTransaction,
     TransactionTrait,
 };
+use sea_orm::{ConnectOptions, ConnectionTrait, sqlx::postgres::PgConnectOptions};
 use sea_orm_migration::MigratorTrait;
 
 use crate::migrations::Migrator;
@@ -54,14 +54,20 @@ pub async fn connect_and_migrate(db_url: &str) -> Result<DatabaseConnection> {
 
 /// Drop the database at the given URL and recreate it from scratch.
 pub async fn recreate_database(db_url: &str) -> Result<()> {
-    let (base_url, db_name) = db_url
-        .rsplit_once('/')
-        .wrap_err("Database url doesn't contain a database name")?;
+    // Parse the database URL to get the target database name.
+    let db_name = db_url
+        .parse::<PgConnectOptions>()
+        .wrap_err("Failed to parse database url")?
+        .get_database()
+        .wrap_err("Database url doesn't contain a database name")?
+        .to_string();
 
-    let maintenance_url = format!("{base_url}/postgres");
-    let maintenance_db = Database::connect(&maintenance_url)
+    // Connect to the maintenance db
+    let mut options = ConnectOptions::new(db_url);
+    options.map_sqlx_postgres_opts(|options| options.database("postgres"));
+    let maintenance_db = Database::connect(options)
         .await
-        .wrap_err_with(|| format!("Couldn't connect to PostgreSQL at '{maintenance_url}'"))?;
+        .wrap_err("Couldn't connect to the 'postgres' maintenance database")?;
 
     // Force drop the db in case there're still open connections.
     maintenance_db
