@@ -1,4 +1,9 @@
-use std::{thread::sleep, time::Duration};
+use std::{
+    io::BufRead,
+    sync::mpsc,
+    thread::{self, sleep},
+    time::Duration,
+};
 
 use shared::{
     Config,
@@ -25,16 +30,29 @@ pub fn main() -> Result<()> {
     };
     let signer = read_signing_key(&signing_key_path)?;
 
-    // Get stdin ready for reading
-    let stdin = std::io::stdin();
-    let mut buffer = String::new();
+    // Read then newlines in a separate thread and send one event per newline.
+    // That way, we can detect newlines that arrive during a print and ignore them.
+    let (sender, receiver) = mpsc::channel::<()>();
+    thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            if let Err(err) = &line {
+                error!("Failed to read line from stdin: {err}");
+                // If we break, the reader disappears, which then panics the main loop.
+                break;
+            }
+            if sender.send(()).is_err() {
+                break;
+            }
+        }
+    });
 
     loop {
-        // Blocking read until we get a newline.
+        // Wait until we get a newline.
         info!("Waiting for next newline");
-        stdin
-            .read_line(&mut buffer)
-            .wrap_err("Failed to read line from stdin")?;
+        if receiver.recv().is_err() {
+            info!("Stdin has been closed, shutting down");
+            return Ok(());
+        }
 
         let (id, signature) = create_identity(&signer)?;
         let base_64_sig = signature_to_base64(&signature);
@@ -59,9 +77,7 @@ pub fn main() -> Result<()> {
         // Wait a few secs for the printer to do its job.
         sleep(Duration::from_secs(config.printer.timeout));
 
-        // Read the print in case enter was spammed.
-        stdin
-            .read_line(&mut buffer)
-            .wrap_err("Failed to read line from stdin")?;
+        // Discard all newlines that arrived while printing.
+        receiver.try_iter().count();
     }
 }
