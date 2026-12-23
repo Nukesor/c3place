@@ -8,4 +8,7 @@ pub struct Limits {
     pub seconds_per_pixel: u64,
     /// The max amount of accumulated pixels a user may set at once.
     pub contingent: u64,
+    /// If the client uses an identity, send the current available contingent.
+    #[serde(default)]
+    pub current_contingent: Option<u64>,
 }
