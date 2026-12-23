@@ -9,8 +9,12 @@ use dioxus::{
 };
 use futures_util::StreamExt;
 use gloo_timers::future::sleep;
+use web_time::Instant;
 
-use crate::logic::api_client::api_call;
+use crate::{
+    logic::api_client::api_call,
+    state::pointer_state::{PaintState, PointerState},
+};
 
 #[derive(Copy, Clone)]
 pub struct PixelQueue {
@@ -20,8 +24,8 @@ pub struct PixelQueue {
 
 #[derive(Copy, Clone)]
 pub struct State {
-    pub next_pixel: Signal<Option<u64>>,
-    pub contingent: Signal<Option<usize>>,
+    pub next_pixel: Signal<Option<Instant>>,
+    pub contingent: Signal<usize>,
 }
 
 enum Action {
@@ -30,11 +34,13 @@ enum Action {
 
 pub fn use_pixel_queue_provider() {
     let next_pixel = use_signal(|| None);
-    let contingent = use_signal(|| None);
-    let state = State {
+    let contingent = use_signal(|| 0);
+    let mut state = State {
         next_pixel,
         contingent,
     };
+
+    let pointer_state = use_context::<PointerState>();
 
     let queue_sender = use_coroutine(move |mut rx: UnboundedReceiver<Action>| async move {
         loop {
@@ -43,6 +49,8 @@ pub fn use_pixel_queue_provider() {
             };
 
             tracing::debug!("{config:?}");
+            // TODO update state with actual contingent once the backend sends that
+            state.contingent.set(config.contingent as usize);
 
             let socket = api_call(|c| async move { c.connect_pixel_socket().await }).await;
 
@@ -59,7 +67,9 @@ pub fn use_pixel_queue_provider() {
             while let Some(action) = rx.next().await {
                 match action {
                     Action::SetPixel { point, color } => {
-                        if let Err(e) = set_pixel(state, &mut socket, point, color).await {
+                        if let Err(e) =
+                            set_pixel(state, &mut socket, point, color, pointer_state).await
+                        {
                             // Something's broken, reset the coroutine
                             tracing::error!("{e:?}");
                             break;
@@ -85,6 +95,7 @@ async fn set_pixel(
     socket: &mut api_client::pixel::PixelSocket,
     point: ClientPoint,
     color: Palette,
+    mut pointer_state: PointerState,
 ) -> Result<()> {
     socket
         .set_pixel(0, point.x as u16, point.y as u16, color)
@@ -102,12 +113,17 @@ async fn set_pixel(
             contingent,
             next_pixel,
         } => {
-            state.next_pixel.set(Some(next_pixel));
-            state.contingent.set(Some(contingent));
+            state
+                .next_pixel
+                .set(Some(Instant::now() + Duration::from_millis(next_pixel)));
+            state.contingent.set(contingent);
         }
         SetPixelResponse::TooEarly(next_pixel) | SetPixelResponse::TooManyRequests(next_pixel) => {
+            state.contingent.set(0);
             // TODO roll back the already drawn pixel
-            state.next_pixel.set(Some(next_pixel))
+            state
+                .next_pixel
+                .set(Some(Instant::now() + Duration::from_millis(next_pixel)));
         }
         SetPixelResponse::Error {
             message,
@@ -119,20 +135,19 @@ async fn set_pixel(
         }
     }
 
-    let mut signal = *state.next_pixel.read();
-    while let Some(next_pixel) = signal
-        && state.contingent.read().is_some_and(|c| c == 0)
-    {
-        sleep(Duration::from_secs(1)).await;
-        let next_val = next_pixel.saturating_sub(1000);
-        if next_val > 0 {
-            state.next_pixel.set(Some(next_val))
-        } else {
-            state.next_pixel.set(None);
-            state.contingent.set(Some(1));
-        }
+    if *state.contingent.peek() == 0 && pointer_state.is_painting() {
+        pointer_state.painting.set(PaintState::NotPainting);
+    }
 
-        signal = *state.next_pixel.read();
+    // If contingent is now empty and we know when it will increase,
+    // wait for the countdown, then increase it
+    if let Some(next) = *state.next_pixel.peek()
+        && *state.contingent.peek() == 0
+    {
+        spawn(async move {
+            sleep(next - Instant::now()).await;
+            *state.contingent.write() += 1;
+        });
     }
 
     Ok(())
@@ -145,10 +160,35 @@ impl PixelQueue {
     }
 
     pub fn can_paint(&self) -> bool {
-        self.state.contingent.read().is_none_or(|c| c > 0)
+        *self.state.contingent.read() > 0
     }
 
     pub fn next_pixel_description(&self) -> Option<String> {
-        (*self.state.next_pixel.read()).map(|p| (p / 1000).to_string())
+        (*self.state.next_pixel.read())
+            .map(|p| format_duration(p.saturating_duration_since(Instant::now())))
+    }
+}
+
+fn format_duration(duration: Duration) -> String {
+    let total_seconds = duration.as_secs();
+    let minutes = total_seconds / 60;
+    let seconds = total_seconds % 60;
+
+    let plural = |value: u64, unit: &str| {
+        if value == 1 {
+            format!("{value} {unit}")
+        } else {
+            format!("{value} {unit}s")
+        }
+    };
+
+    match (minutes, seconds) {
+        (0, seconds) => plural(seconds, "second"),
+        (minutes, 0) => plural(minutes, "minute"),
+        (minutes, seconds) => format!(
+            "{} {}",
+            plural(minutes, "minute"),
+            plural(seconds, "second")
+        ),
     }
 }
