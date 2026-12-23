@@ -36,8 +36,17 @@ impl FromRequestParts<AppState> for models::identity::Model {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         // Try the Authorization header first, then fall back to the session cookie.
-        let identity_id = identity_from_auth_header(parts)
-            .or_else(|_| uuid_from_cookie(parts, IDENTITY_COOKIE))?;
+        let mut identity_id = identity_from_auth_header(parts)?;
+        if identity_id.is_none() {
+            identity_id = uuid_from_cookie(parts, IDENTITY_COOKIE)?;
+        }
+
+        let Some(identity_id) = identity_id else {
+            return Err(ApiError::Unauthorized {
+                message: "Missing Authorization header or identity cookie".to_string(),
+                redirect_url: Some("/".to_string()),
+            });
+        };
 
         // Make sure the identity is registered.
         let tx = state.db.begin().await.map_err(|_| ApiError::Unauthorized {
@@ -59,22 +68,57 @@ impl FromRequestParts<AppState> for models::identity::Model {
     }
 }
 
-///  Try to extract a session UUID from the `Authorization: Bearer ...` header.
-fn identity_from_auth_header(parts: &Parts) -> Result<Uuid, ApiError> {
-    let header = parts
-        .headers
-        .get("Authorization")
-        .ok_or_else(|| ApiError::Unauthorized {
-            message: "Missing Authorization header".to_string(),
+/// Extractor to optional get a registered identity that sent the current request.
+impl FromRequestParts<AppState> for Option<models::identity::Model> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        // Try the Authorization header first, then fall back to the session cookie.
+        let mut identity_id = identity_from_auth_header(parts)?;
+        if identity_id.is_none() {
+            identity_id = uuid_from_cookie(parts, IDENTITY_COOKIE)?;
+        }
+
+        let Some(identity_id) = identity_id else {
+            return Ok(None);
+        };
+
+        // Make sure the identity is registered.
+        let tx = state.db.begin().await.map_err(|_| ApiError::Unauthorized {
+            message: "Failed to begin database transaction".to_string(),
             redirect_url: Some("/".to_string()),
         })?;
 
-    let token = parse_bearer_token(header)?;
+        let db = DbClient { tx };
 
-    Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
+        let identity = db
+            .get_identity(identity_id)
+            .await
+            .map_err(|_| ApiError::Unauthorized {
+                message: "Identity is not registered".to_string(),
+                redirect_url: Some("/".to_string()),
+            })?;
+
+        Ok(Some(identity))
+    }
+}
+
+///  Try to extract a session UUID from the `Authorization: Bearer ...` header.
+fn identity_from_auth_header(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
+    let Some(header) = parts.headers.get("Authorization") else {
+        return Ok(None);
+    };
+
+    let token = parse_bearer_token(header)?;
+    let uuid = Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
         message: "Invalid identity token format".to_string(),
         redirect_url: Some("/".to_string()),
-    })
+    })?;
+
+    Ok(Some(uuid))
 }
 
 /// Helper function to parse the Bearer token from Authorization header.
@@ -104,15 +148,10 @@ fn parse_bearer_token(header_value: &HeaderValue) -> Result<String, ApiError> {
 }
 
 /// Try to extract a UUID from the cookie with the given name.
-fn uuid_from_cookie(parts: &Parts, cookie_name: &str) -> Result<Uuid, ApiError> {
-    let cookie_header = parts
-        .headers
-        .get("Cookie")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| ApiError::Unauthorized {
-            message: "Missing Authorization header or identity cookie".to_string(),
-            redirect_url: Some("/".to_string()),
-        })?;
+fn uuid_from_cookie(parts: &Parts, cookie_name: &str) -> Result<Option<Uuid>, ApiError> {
+    let Some(cookie_header) = parts.headers.get("Cookie").and_then(|v| v.to_str().ok()) else {
+        return Ok(None);
+    };
 
     // Manually parse the Cookie header.
     let token = cookie_header
@@ -127,10 +166,12 @@ fn uuid_from_cookie(parts: &Parts, cookie_name: &str) -> Result<Uuid, ApiError> 
             redirect_url: Some("/".to_string()),
         })?;
 
-    Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
+    let uuid = Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
         message: "Invalid identity cookie format".to_string(),
         redirect_url: Some("/".to_string()),
-    })
+    })?;
+
+    Ok(Some(uuid))
 }
 
 #[cfg(test)]
