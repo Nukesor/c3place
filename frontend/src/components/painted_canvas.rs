@@ -204,7 +204,9 @@ fn onpointerup(
         pixel_queue.send_set_pixel(canvas_point, color);
 
         canvas.set_canvas_pixel(e.client_coordinates(), color);
-        pointer.painting.set(PaintState::NotPainting);
+        if !pixel_queue.can_paint() {
+            pointer.painting.set(PaintState::NotPainting);
+        }
     }
 }
 
