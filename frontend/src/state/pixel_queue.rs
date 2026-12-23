@@ -49,8 +49,9 @@ pub fn use_pixel_queue_provider() {
             };
 
             tracing::debug!("{config:?}");
-            // TODO update state with actual contingent once the backend sends that
-            state.contingent.set(config.contingent as usize);
+            state
+                .contingent
+                .set(config.current_contingent.unwrap_or(config.contingent) as usize);
 
             let socket = api_call(|c| async move { c.connect_pixel_socket().await }).await;
 
