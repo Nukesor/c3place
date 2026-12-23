@@ -12,6 +12,7 @@ ab_glyph = "0.2"
 escpos = "0.20"
 qrcode = "0.15"
 shared.workspace = true
+clap.workspace = true
 
 [lints]
 workspace = true

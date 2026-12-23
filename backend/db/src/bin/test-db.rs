@@ -1,6 +1,6 @@
+/// Test database management utility
 use std::{env, path::PathBuf, process::Command};
 
-/// Test database management utility
 use clap::{Parser, Subcommand};
 use shared::{eyre_prelude::*, install_tracing, log_prelude::*};
 use tracing::instrument;

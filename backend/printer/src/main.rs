@@ -5,6 +5,7 @@ use std::{
     time::Duration,
 };
 
+use clap::Parser;
 use shared::{
     Config,
     eyre_prelude::*,
@@ -18,8 +19,18 @@ use crate::star_driver::TSP100II;
 mod escpos;
 mod star_driver;
 
+#[derive(Parser)]
+#[command(name = "test-db")]
+#[command(about = "Manage test databases")]
+struct Cli {
+    // Print X items
+    #[arg(short, long, default_value = "false")]
+    amount: Option<usize>,
+}
+
 pub fn main() -> Result<()> {
     install_tracing("RUST_LOG")?;
+    let cli = Cli::parse();
 
     // Read the config from the default path.
     let config = Config::new(None)?;
@@ -46,12 +57,20 @@ pub fn main() -> Result<()> {
         }
     });
 
+    let mut counter = 0;
     loop {
-        // Wait until we get a newline.
-        info!("Waiting for next newline");
-        if receiver.recv().is_err() {
-            info!("Stdin has been closed, shutting down");
-            return Ok(());
+        if let Some(amount) = cli.amount {
+            if counter >= amount {
+                return Ok(());
+            }
+            info!("Printing QR Code Nr. {counter}");
+        } else {
+            // Wait until we get a newline.
+            info!("Waiting for next newline");
+            if receiver.recv().is_err() {
+                info!("Stdin has been closed, shutting down");
+                return Ok(());
+            }
         }
 
         let (id, signature) = create_identity(&signer)?;
@@ -79,5 +98,7 @@ pub fn main() -> Result<()> {
 
         // Discard all newlines that arrived while printing.
         receiver.try_iter().count();
+
+        counter += 1;
     }
 }
