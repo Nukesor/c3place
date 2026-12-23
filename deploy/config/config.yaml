@@ -3,4 +3,17 @@ server:
   base_url: "https://c3place.de"
   host: "127.0.0.1"
   port: 3000
+canvas:
+  floor_count: 2
+  tile_size: 128
+  tiles_amount_x: 32
+  tiles_amount_y: 15
+  redraw_interval: 5
+  quality: 90.0
+  method: 4
+rate_limit:
+  seconds_per_pixel: 20
+  contingent: 10
+  requests_per_interval: 5
+  timeout_seconds: 40
 verifying_key: /etc/c3place/signing_key.pub
