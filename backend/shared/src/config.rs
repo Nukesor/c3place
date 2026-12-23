@@ -191,6 +191,23 @@ pub enum Printer {
     TMT20III,
 }
 
+/// Which printout design to use.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub enum Design {
+    #[default]
+    Simple,
+    Promotional,
+}
+
+/// Which font to use for the print when using the star printer.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub enum Font {
+    #[default]
+    PressStart2P,
+    Departure,
+    Jersey,
+}
+
 /// Configuration for the endcoding options.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PrinterConfig {
@@ -208,6 +225,14 @@ pub struct PrinterConfig {
 
     /// The timeout in seconds to wait between prints
     pub timeout: u64,
+
+    /// Which printout design to use
+    #[serde(default)]
+    pub design: Design,
+
+    /// Which font to use
+    #[serde(default)]
+    pub font: Font,
 }
 
 impl Default for PrinterConfig {
@@ -218,6 +243,8 @@ impl Default for PrinterConfig {
             speed: PrintSpeed::Slow,
             color: PrintColor::Cyan,
             timeout: 5,
+            design: Design::Simple,
+            font: Font::Jersey,
         }
     }
 }

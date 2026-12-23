@@ -8,7 +8,7 @@ use std::{fs::File, io::Write, iter::repeat_n};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use qrcode::{Color, QrCode};
 use shared::{
-    config::{PrintColor, PrintSpeed, PrinterConfig},
+    config::{Font as ConfigFont, PrintColor, PrintSpeed, PrinterConfig},
     eyre_prelude::*,
 };
 
@@ -24,18 +24,47 @@ use shared::{
 /// So in raster mode, we have to send 576 dots per line.
 ///
 /// Turns out, this is a resolution of 8 dots/mm. I hate inches.
-pub struct TSP100II;
+pub struct TSP100II<'a> {
+    font: FontRef<'a>,
+    font_type: ConfigFont,
+    config: PrinterConfig,
+}
 
-impl TSP100II {
+/// Where text should be positioned
+pub enum JustifyMode {
+    Left,
+    // Centered text
+    Center,
+}
+
+///// Where text should be positioned
+/////
+///// Text size for the DepartureMono font
+//pub enum TextSize {
+//    Header = 80,
+//    Big = 64,
+//    Small = 32,
+//}
+
+/// Font text sizes
+pub struct TextSize {
+    header: i32,
+    big: i32,
+    medium: i32,
+    small: i32,
+}
+
+impl<'a> TSP100II<'a> {
     /// 8dot chunks per line.
     pub const CHUNKS_PER_LINE: usize = 72;
 
     /// Dots per line.
     pub const DOTS_PER_LINE: usize = Self::CHUNKS_PER_LINE * 8;
 
-    /// The font that's used to render text.
-    //pub const FONT: &'static [u8] = include_bytes!("../fonts/PressStart2P-Regular.ttf");
-    pub const FONT: &'static [u8] = include_bytes!("../fonts/DepartureMono-Regular.otf");
+    /// The font that can be used used to render text.
+    pub const PRESS_START_2P: &'static [u8] = include_bytes!("../fonts/PressStart2P-Regular.ttf");
+    pub const DEPARTURE: &'static [u8] = include_bytes!("../fonts/DepartureMono-Regular.otf");
+    pub const JERSEY: &'static [u8] = include_bytes!("../fonts/Jersey10-Regular.ttf");
 
     /// Enter Raster Mode
     /// `ESC * r A`
@@ -82,7 +111,23 @@ impl TSP100II {
         [0x1B, 0x2A, 0x72, 0x51, n, 0x00]
     }
 
-    pub fn print_bon(config: &PrinterConfig, url: &str) -> Result<()> {
+    pub fn new(config: PrinterConfig) -> Self {
+        let font = match &config.font {
+            ConfigFont::PressStart2P => Self::PRESS_START_2P,
+            ConfigFont::Departure => Self::DEPARTURE,
+            ConfigFont::Jersey => Self::JERSEY,
+        };
+
+        // Load the font
+        let font = FontRef::try_from_slice(font).expect("the font is valid");
+        Self {
+            font_type: config.font,
+            font,
+            config,
+        }
+    }
+
+    pub fn print_bon(&self, url: &str) -> Result<()> {
         let qrcode = QrCode::new(url).wrap_err(format!("Failed to create QR-code: {url}"))?;
         // Debug write to disk as png:
         // use image::Luma;
@@ -93,28 +138,155 @@ impl TSP100II {
         //    .save("/tmp/qrcode.png")
         //    .wrap_err("Failed to write QR-code to disk")?;
 
+        let TextSize {
+            header,
+            big,
+            medium,
+            small,
+        } = match self.config.font {
+            shared::config::Font::PressStart2P => TextSize {
+                header: 80,
+                big: 32,
+                medium: 24,
+                small: 18,
+            },
+            shared::config::Font::Departure => TextSize {
+                header: 80,
+                big: 64,
+                medium: 49,
+                small: 32,
+            },
+            shared::config::Font::Jersey => TextSize {
+                header: 112,
+                big: 64,
+                medium: 52,
+                small: 38,
+            },
+        };
+
+        let additional_line_spacing = match self.config.font {
+            // The PressStart2P needs some extra line spacing, as it's really tightly packed.
+            shared::config::Font::PressStart2P => 8,
+            shared::config::Font::Departure => 0,
+            shared::config::Font::Jersey => 0,
+        };
+
         let mut message = Vec::new();
         message.extend(TSP100II::RASTER);
         message.extend(TSP100II::PAGE_LENGTH);
-        message.extend(TSP100II::print_speed(config.speed));
-        message.extend(TSP100II::print_color(config.color));
+        message.extend(TSP100II::print_speed(self.config.speed));
+        message.extend(TSP100II::print_color(self.config.color));
 
-        message.extend(Self::text_raster_payload("C3PLACE", 80.0)?);
-        message.extend(Self::spacing_raster_payload(32));
-        message.extend(Self::qrcode_raster_payload(qrcode)?);
-        message.extend(Self::spacing_raster_payload(32));
-        message.extend(Self::text_raster_payload("REGISTER NOW", 54.0)?);
-        message.extend(Self::spacing_raster_payload(20));
+        // Header
+        message.extend(Self::spacing_raster_payload(16));
+        message.extend(self.text_raster_payload("C3PLACE", header, JustifyMode::Center)?);
+        //message.extend(Self::spacing_raster_payload(32));
+
+        match self.config.design {
+            shared::config::Design::Simple => {
+                // QR Code
+                message.extend(Self::qrcode_raster_payload(qrcode)?);
+                message.extend(Self::spacing_raster_payload(32));
+
+                message.extend(self.text_raster_payload(
+                    "Scan to start painting!",
+                    medium,
+                    JustifyMode::Center,
+                )?);
+                message.extend(Self::spacing_raster_payload(20));
+            }
+            shared::config::Design::Promotional => {
+                message.extend(self.text_raster_payload(
+                    "Scan to start painting!",
+                    medium,
+                    JustifyMode::Center,
+                )?);
+                message.extend(Self::spacing_raster_payload(32));
+
+                // QR Code
+                message.extend(Self::qrcode_raster_payload(qrcode)?);
+                message.extend(Self::spacing_raster_payload(32));
+
+                message.extend(self.text_raster_payload(
+                    "Take me with you!",
+                    big,
+                    JustifyMode::Center,
+                )?);
+                message.extend(Self::spacing_raster_payload(20));
+
+                // The jersey font is much more compact, which allows us to print more stuff onto
+                // one line.
+                if matches!(self.font_type, ConfigFont::Jersey) {
+                    // Rule list
+                    message.extend(self.text_raster_payload(
+                        "- This is your personal QR code!",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "- Only one code per person, let's keep it fair!",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "- Visit us at the Arch Linux assembly if your",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "   friends want to join",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                } else {
+                    // Rule list
+                    message.extend(self.text_raster_payload(
+                        "- This is your personal QR code!",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "- Only one code per person!",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "- Visit us at the Arch Linux",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "  assembly if your friends",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                    message.extend(Self::spacing_raster_payload(additional_line_spacing));
+                    message.extend(self.text_raster_payload(
+                        "  want to join",
+                        small,
+                        JustifyMode::Left,
+                    )?);
+                }
+
+                message.extend(Self::spacing_raster_payload(20));
+            }
+        }
 
         message.extend(TSP100II::FORM_FEED);
         message.extend(TSP100II::END_RASTER);
 
         let mut file = File::options()
             .write(true)
-            .open(&config.printer_location)
+            .open(&self.config.printer_location)
             .wrap_err(format!(
                 "Failed to open printer at {:?}",
-                config.printer_location
+                self.config.printer_location
             ))?;
 
         file.write_all(&message)
@@ -135,6 +307,10 @@ impl TSP100II {
 
     /// Create a payload of empty raster lines.
     pub fn spacing_raster_payload(lines: usize) -> Vec<u8> {
+        if lines == 0 {
+            return Vec::new();
+        }
+
         let mut payload = Vec::new();
         for _ in 0..lines {
             Self::push_raster_line(&mut payload, &[0x00]);
@@ -145,14 +321,14 @@ impl TSP100II {
 
     /// Create a raster payload that renders a single line of text in a given font size.
     ///
-    /// The given text is centered horizontally.
-    ///
     /// Returns an error if the text doesn't fit onto a line.
-    pub fn text_raster_payload(text: &str, font_size: f32) -> Result<Vec<u8>> {
-        // Load the font
-        let font = FontRef::try_from_slice(Self::FONT).expect("the font is valid");
-        let font = font.as_scaled(PxScale::from(font_size));
-
+    pub fn text_raster_payload(
+        &self,
+        text: &str,
+        font_size: i32,
+        justify: JustifyMode,
+    ) -> Result<Vec<u8>> {
+        let font = self.font.as_scaled(PxScale::from(font_size as f32));
         // Get the full text width in chars pixels to make sure it fits onto our printer.
         let text_width: f32 = text.chars().map(|c| font.h_advance(font.glyph_id(c))).sum();
         if text_width > Self::DOTS_PER_LINE as f32 {
@@ -168,8 +344,13 @@ impl TSP100II {
         let height = (font.height() + font.line_gap()).ceil() as usize;
         let mut canvas = vec![vec![false; Self::DOTS_PER_LINE]; height];
 
-        // The current cursor position, as we print one char at a time from left to right.
-        let mut cursor = (Self::DOTS_PER_LINE as f32 - text_width) / 2.0;
+        // The starting cursor position
+        let mut cursor = match justify {
+            //
+            JustifyMode::Left => 0.0,
+            // Center minus half the text width
+            JustifyMode::Center => (Self::DOTS_PER_LINE as f32 - text_width) / 2.0,
+        };
 
         // Iterate through the chars and render each char into our canvas.
         //

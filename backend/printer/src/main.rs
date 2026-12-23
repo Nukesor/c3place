@@ -41,14 +41,15 @@ pub fn main() -> Result<()> {
 
         let url = format!(
             "{}/register?id={id}&signature={base_64_sig}",
-            config.server.base_url
+            config.server.base_url.trim_end_matches('/')
         );
 
         info!("Creating new identity QR code with URL: {url}");
 
         match config.printer.printer {
             shared::config::Printer::TSP100II => {
-                TSP100II::print_bon(&config.printer, &url).wrap_err("Failed printing")?;
+                let printer = TSP100II::new(config.printer.clone());
+                printer.print_bon(&url).wrap_err("Failed printing")?;
             }
             shared::config::Printer::TMT20III => {
                 escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
