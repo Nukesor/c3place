@@ -1,7 +1,11 @@
 use anyhow::anyhow;
 use api_client::types::{Palette, Pixel};
 use bytes::Bytes;
-use dioxus::{html::geometry::ClientPoint, prelude::*, web::WebEventExt};
+use dioxus::{
+    html::geometry::{ClientPoint, ClientSpace, euclid::Vector2D},
+    prelude::*,
+    web::WebEventExt,
+};
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, BlobPropertyBag, HtmlCanvasElement, ImageBitmap};
 
@@ -122,18 +126,23 @@ impl DOMCanvas {
         context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
     }
 
-    pub fn set_translate(&mut self, translate: ClientPoint) {
-        self.transform.write().translate = translate;
+    pub fn pan_by(&mut self, offset: Vector2D<f64, ClientSpace>) {
+        self.transform.write().translate += offset;
     }
 
+    /// Zoom in response to scrolling, keeping the canvas below the mouse in place.
     pub fn zoom_by(&mut self, delta: f64, mouse_position: ClientPoint) {
+        self.zoom_by_factor((-delta).exp(), mouse_position);
+    }
+
+    /// Scale the canvas by the given factor, keeping the canvas below the anchor in place.
+    pub fn zoom_by_factor(&mut self, scale_factor: f64, anchor: ClientPoint) {
         let mut xform = self.transform.write();
-        let scale_factor = (-delta).exp();
         let old_scale = xform.scale;
         let new_scale = (old_scale * scale_factor).clamp(MIN_SCALE, MAX_SCALE);
         let scale_factor = new_scale / old_scale;
 
-        let offset = (mouse_position - xform.translate) * (1.0 - scale_factor);
+        let offset = (anchor - xform.translate) * (1.0 - scale_factor);
 
         xform.translate += offset;
 
