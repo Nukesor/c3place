@@ -17,6 +17,12 @@
     --color-additional-11: #584744;
 }
 
+html,
+body {
+    /* Disable the browser's pull to refresh. */
+    overscroll-behavior: none;
+}
+
 body {
     font-family: monospace;
     background-color: var(--color-dark);

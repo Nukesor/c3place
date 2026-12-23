@@ -16,7 +16,7 @@ use crate::{
     },
     state::{
         pixel_queue::{PixelQueue, use_pixel_queue},
-        pointer_state::{DragState, PaintState, PointerState},
+        pointer_state::{PaintState, PointerState},
         show_floor_plan::{self, ShowFloorPlan},
     },
 };
@@ -91,15 +91,20 @@ pub fn PaintedCanvas() -> Element {
             class: if pointer.is_painting() { "painting" } else if pointer.is_dragging() { "dragging" },
             class: "canvas-input",
             onpointerdown: move |e| {
-                onpointerdown(e, canvas, pointer, &canvas_input.read());
+                onpointerdown(e, pointer, &canvas_input.read());
             },
             onpointermove: move |e| {
                 onpointermove(e, canvas, pointer);
             },
             onpointerup: move |e| async move {
-                onpointerup(e, pointer, &canvas_input.read(), canvas, pixel_queue);
+                onpointerup(e, pointer, canvas, pixel_queue);
             },
-            onpointercancel: move |_| { pointer.drag.set(DragState::NotDragging) },
+            onlostpointercapture: move |e| {
+                pointer
+                    .gesture
+                    .write()
+                    .release(e.as_web_event().pointer_id());
+            },
             onwheel: move |e| { onwheel(e, canvas) },
 
             onmounted: move |el| canvas_input.set(Some(el.data().as_web_event())),
@@ -139,13 +144,19 @@ fn pixel_preview_style(hover_position: ClientPoint, color: Palette, canvas: DOMC
 
 fn onpointermove(e: Event<PointerData>, mut canvas: DOMCanvas, mut pointer: PointerState) {
     let client_coordinates = e.client_coordinates();
+    let pointer_id = e.as_web_event().pointer_id();
 
-    // Move the canvas to the new pointer position
-    let drag = *pointer.drag.read();
-    if let DragState::Dragging { start, .. } = drag {
-        canvas.set_translate((client_coordinates - start).to_point());
-        pointer.drag.set(DragState::Dragging { start, moved: true });
-    };
+    // Let the canvas follow the pressed pointers
+    if pointer.gesture.peek().is_tracking(pointer_id) {
+        let gesture_move = pointer
+            .gesture
+            .write()
+            .move_pointer(pointer_id, client_coordinates);
+        if let Some(gesture_move) = gesture_move {
+            canvas.pan_by(gesture_move.pan);
+            canvas.zoom_by_factor(gesture_move.zoom, gesture_move.zoom_anchor);
+        }
+    }
 
     // If currently painting, record the current pointer position
     // so we can move the preview for the pixel that will be drawn
@@ -160,7 +171,6 @@ fn onpointermove(e: Event<PointerData>, mut canvas: DOMCanvas, mut pointer: Poin
 
 fn onpointerdown(
     e: Event<PointerData>,
-    canvas: DOMCanvas,
     mut pointer: PointerState,
     canvas_input: &Option<web_sys::Element>,
 ) {
@@ -168,41 +178,30 @@ fn onpointerdown(
         return;
     }
 
-    // Capture the pointer
+    // Capture the pointer.
     let pointer_id = e.as_web_event().pointer_id();
     if let Some(element) = canvas_input {
         element.set_pointer_capture(pointer_id).unwrap();
     }
 
-    // Start dragging
-    pointer.drag.set(DragState::Dragging {
-        start: (e.client_coordinates() - canvas.transform.read().translate).to_point(),
-        moved: false,
-    });
+    pointer
+        .gesture
+        .write()
+        .press(pointer_id, e.client_coordinates());
 }
 
 fn onpointerup(
     e: Event<PointerData>,
     mut pointer: PointerState,
-    canvas_input: &Option<web_sys::Element>,
     canvas: DOMCanvas,
     pixel_queue: PixelQueue,
 ) {
-    // Free the captured pointer
     let pointer_id = e.as_web_event().pointer_id();
-    if let Some(element) = canvas_input {
-        element.set_pointer_capture(pointer_id).unwrap();
-    }
+    let was_tap = pointer.gesture.write().release(pointer_id);
 
-    // Stop dragging
-    let previous_drag_state = pointer.drag.replace(DragState::NotDragging);
-
-    // If the mouse didn't move at all while dragging, and we're in painting
-    // mode, set a pixel
+    // If the gesture was a tap and we're in painting mode, set a pixel
     let painting = *pointer.painting.read();
-    if let (DragState::Dragging { moved: false, .. }, PaintState::Painting { color, .. }) =
-        (previous_drag_state, painting)
-    {
+    if let (true, PaintState::Painting { color, .. }) = (was_tap, painting) {
         let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
         pixel_queue.send_set_pixel(canvas_point, color);
 
