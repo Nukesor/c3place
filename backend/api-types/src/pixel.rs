@@ -25,12 +25,15 @@ use strum::{EnumIter, IntoStaticStr};
 #[repr(u8)]
 pub enum Palette {
     Black,
+    PureWhite,
     White,
     Green,
     Cyan,
     Lavender,
+    Blue,
     Purple,
     Pink,
+    Salmon,
     Red,
     Orange,
     Yellow,
@@ -44,13 +47,16 @@ impl Palette {
     pub fn to_color(&self) -> u32 {
         match self {
             Palette::Black => 0xff031202,
+            Palette::PureWhite => 0xffffffff,
             Palette::White => 0xffdfeed5,
             Palette::Green => 0xff75b54b,
             Palette::Cyan => 0xff13aea3,
             Palette::Lavender => 0xff999fcd,
+            Palette::Blue => 0xff2e6fce,
             Palette::Purple => 0xffb78fbf,
             Palette::Pink => 0xffeb5d9d,
-            Palette::Red => 0xffeb6f83,
+            Palette::Salmon => 0xffeb6f83,
+            Palette::Red => 0xffd7322d,
             Palette::Orange => 0xfff28931,
             Palette::Yellow => 0xfffab93e,
             Palette::LightGreen => 0xff7eae83,
