@@ -24,7 +24,7 @@ mod star_driver;
 #[command(about = "Manage test databases")]
 struct Cli {
     // Print X items
-    #[arg(short, long, default_value = "false")]
+    #[arg(short, long)]
     amount: Option<usize>,
 }
 

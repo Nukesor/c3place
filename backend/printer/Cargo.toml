@@ -9,10 +9,10 @@ rust-version.workspace = true
 
 [dependencies]
 ab_glyph = "0.2"
+clap.workspace = true
 escpos = "0.20"
 qrcode = "0.15"
 shared.workspace = true
-clap.workspace = true
 
 [lints]
 workspace = true
