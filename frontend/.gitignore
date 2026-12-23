@@ -2,6 +2,7 @@
 /target
 /dist
 /gen
+/public/floor*.png
 
 # Dioxus
 .dioxus/
