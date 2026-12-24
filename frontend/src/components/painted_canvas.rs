@@ -17,18 +17,21 @@ use crate::{
     state::{
         pixel_queue::{PixelQueue, use_pixel_queue},
         pointer_state::{DragState, PaintState, PointerState},
+        show_floor_plan::{self, ShowFloorPlan},
     },
 };
 
 /// Shows pixels painted by users
 #[component]
-pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
+pub fn PaintedCanvas() -> Element {
     // Used for rendering the canvas, and any calculations for panning and zooming
     let mut canvas = use_dom_canvas();
     // Used to capture pointer input for panning and zooming
     let mut canvas_input = use_signal(|| None::<web_sys::Element>);
     // Used to track how the user is currently interacting with the canvas
     let mut pointer = use_context::<PointerState>();
+
+    let mut show_floor_plan = use_context::<ShowFloorPlan>();
 
     // Connects to the updater websocket, pulls the initial image via that websocket and apply the
     // following pixel updates to the canvas.
@@ -105,7 +108,7 @@ pub fn PaintedCanvas(show_floor_plan: ReadSignal<bool>) -> Element {
                 class: "canvas-transform",
                 style: canvas.style_for_transform(),
                 canvas { onmounted: move |el| { canvas.set_element(el) } }
-                if show_floor_plan() {
+                if show_floor_plan.0() {
                     // TODO: Parameterize the floor plan url
                     img { class: "floor-plan", src: "/floor_0.png", alt: "" }
                 }

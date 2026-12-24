@@ -62,8 +62,6 @@ Buttons, header, etc.*/
 }
 
 .palette {
-    gap: 0.5em;
-
     button {
         width: 4em;
         height: 4em;

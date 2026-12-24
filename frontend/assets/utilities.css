@@ -16,8 +16,16 @@
     align-items: end;
 }
 
+.items-center {
+    align-items: center;
+}
+
 .grow {
     flex-grow: 1;
+}
+
+.shrink {
+    flex-shrink: 1;
 }
 
 .flex-wrap {
@@ -34,6 +42,14 @@
 
 .justify-center {
     justify-content: center;
+}
+
+.justify-end {
+    justify-content: end;
+}
+
+.w-full {
+    width: 100%;
 }
 
 .m-0 {

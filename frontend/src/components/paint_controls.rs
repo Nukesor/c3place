@@ -8,6 +8,7 @@ use strum::IntoEnumIterator;
 use crate::state::{
     pixel_queue::use_pixel_queue,
     pointer_state::{PaintState, PointerState},
+    show_floor_plan::ShowFloorPlan,
 };
 
 #[component]
@@ -17,6 +18,8 @@ pub fn PaintControls() -> Element {
 
     let mut countdown: Signal<Option<String>> = use_signal(|| None);
 
+    let mut show_floor_plan = use_context::<ShowFloorPlan>();
+
     use_future(move || async move {
         loop {
             sleep(Duration::from_millis(250)).await;
@@ -25,14 +28,18 @@ pub fn PaintControls() -> Element {
     });
 
     rsx! {
-        div { class: "palette flex panel justify-center flex-wrap",
-            if pixel_queue.can_paint() {
-                if pointer.is_painting() {
-                    p { class: "m-0", "Click the canvas to paint." }
-                }
+        div { class: "flex panel items-center flex-col gap-2",
+            if pixel_queue.can_paint() && !pointer.is_painting() {
+                p { "Select a color to paint ({pixel_queue.state.contingent} pixels left)" }
+            } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
+                p { "You can paint the next pixel in {next}." }
+            }
 
-                p { "{pixel_queue.state.contingent} pixels left" }
+            if pointer.is_painting() {
+                p { "Click the canvas to paint ({pixel_queue.state.contingent} pixels left)" }
+            }
 
+            div { class: "palette flex flex-wrap gap-2",
                 {Palette::iter().map(|color| rsx! {
                     button {
                         onclick: move |_| {
@@ -46,8 +53,17 @@ pub fn PaintControls() -> Element {
                         style: "background-color: {color.as_web_hex_string()};",
                     }
                 })}
-            } else if let Some(next) = countdown() {
-                p { "You can draw the next pixel in {next}." }
+
+            }
+
+            div { class: "flex justify-end w-full",
+                button { onclick: move |_| show_floor_plan.0.toggle(),
+                    if show_floor_plan.0() {
+                        "Hide map"
+                    } else {
+                        "Show map"
+                    }
+                }
             }
         }
     }

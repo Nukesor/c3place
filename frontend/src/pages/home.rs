@@ -2,15 +2,15 @@ use dioxus::prelude::*;
 
 use crate::{
     components::{paint_controls::PaintControls, painted_canvas::PaintedCanvas},
-    state::auth_state::AuthState,
+    state::{auth_state::AuthState, show_floor_plan::ShowFloorPlan},
 };
 
 /// Landing page
 #[component]
 pub fn Home() -> Element {
     let auth = use_context::<AuthState>();
-    // Whether the floor plan should be drawn on top of the canvas
-    let mut show_floor_plan = use_signal(|| true);
+
+    use_context_provider(|| ShowFloorPlan(Signal::new(true)));
 
     rsx! {
         div { class: "ui-overlay flex flex-col justify-between",
@@ -20,26 +20,15 @@ pub fn Home() -> Element {
                 }
             }
 
-            div { class: "flex gap-2 items-end",
-                div { class: "grow",
-                    if auth.is_logged_in() {
-                        PaintControls {}
-                    } else {
-                        p { class: "panel flex justify-center m-0",
-                            "Welcome to c3place! Please visit us at the Arch Linux assembly to get an account :)"
-                        }
-                    }
-                }
-                button { onclick: move |_| show_floor_plan.toggle(),
-                    if show_floor_plan() {
-                        "Hide map"
-                    } else {
-                        "Show map"
-                    }
+            if auth.is_logged_in() {
+                PaintControls {}
+            } else {
+                p { class: "panel flex justify-center m-0",
+                    "Welcome to c3place! Please visit us at the Arch Linux assembly to get an account :)"
                 }
             }
         }
 
-        PaintedCanvas { show_floor_plan }
+        PaintedCanvas {}
     }
 }
