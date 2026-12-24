@@ -22,6 +22,10 @@ impl PointerState {
         matches!(&*self.painting.read(), PaintState::Painting { .. },)
     }
 
+    pub fn stop_painting(&mut self) {
+        self.painting.set(PaintState::NotPainting);
+    }
+
     pub fn is_dragging(&self) -> bool {
         !self.gesture.read().pointers.is_empty()
     }

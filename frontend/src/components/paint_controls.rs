@@ -29,18 +29,26 @@ pub fn PaintControls() -> Element {
 
     rsx! {
         div { class: "paint-controls flex panel items-center flex-col gap-2",
-            div { class: "flex justify-between w-full gap-2",
+            div { class: "flex justify-between w-full gap-2 items-center",
                 p { "{pixel_queue.state.contingent} / {pixel_queue.limits.read().contingent} pixels" }
 
-                p {
-                    if pixel_queue.can_paint() && !pointer.is_painting() {
-                        "Select a color to paint"
-                    } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
-                        "You can paint the next pixel in {next}."
-                    }
+                if pixel_queue.can_paint() && !pointer.is_painting() {
+                    p { "Select a color to paint" }
+                } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
+                    p { "You can paint the next pixel in {next}." }
+                }
 
-                    if pointer.is_painting() {
-                        "Click the canvas to paint"
+                if pointer.is_painting() {
+                    div { class: "flex gap-2 flex-wrap content-center justify-center",
+                        p { "Click the canvas to paint" }
+
+                        button {
+                            onclick: move |_| {
+                                pointer.stop_painting();
+                            },
+                            "Stop painting"
+                        }
+
                     }
                 }
 
