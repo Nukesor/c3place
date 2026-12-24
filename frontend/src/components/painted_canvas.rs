@@ -17,7 +17,7 @@ use crate::{
     state::{
         pixel_queue::{PixelQueue, use_pixel_queue},
         pointer_state::{PaintState, PointerState},
-        show_floor_plan::{self, ShowFloorPlan},
+        show_floor_plan::ShowFloorPlan,
     },
 };
 
@@ -31,7 +31,7 @@ pub fn PaintedCanvas() -> Element {
     // Used to track how the user is currently interacting with the canvas
     let mut pointer = use_context::<PointerState>();
 
-    let mut show_floor_plan = use_context::<ShowFloorPlan>();
+    let show_floor_plan = use_context::<ShowFloorPlan>();
 
     // Connects to the updater websocket, pulls the initial image via that websocket and apply the
     // following pixel updates to the canvas.
