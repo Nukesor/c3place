@@ -26,6 +26,10 @@ struct Cli {
     // Print X items
     #[arg(short, long)]
     amount: Option<usize>,
+
+    // Don't use the printer
+    #[arg(short, long, default_value = "false")]
+    no_print: bool,
 }
 
 pub fn main() -> Result<()> {
@@ -83,13 +87,15 @@ pub fn main() -> Result<()> {
 
         info!("Creating new identity QR code with URL: {url}");
 
-        match config.printer.printer {
-            shared::config::Printer::TSP100II => {
-                let printer = TSP100II::new(config.printer.clone());
-                printer.print_bon(&url).wrap_err("Failed printing")?;
-            }
-            shared::config::Printer::TMT20III => {
-                escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
+        if !cli.no_print {
+            match config.printer.printer {
+                shared::config::Printer::TSP100II => {
+                    let printer = TSP100II::new(config.printer.clone());
+                    printer.print_bon(&url).wrap_err("Failed printing")?;
+                }
+                shared::config::Printer::TMT20III => {
+                    escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
+                }
             }
         }
 
