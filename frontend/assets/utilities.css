@@ -48,6 +48,10 @@
     justify-content: end;
 }
 
+.content-center {
+    align-content: center;
+}
+
 .w-full {
     width: 100%;
 }

@@ -67,6 +67,10 @@ Buttons, header, etc.*/
     max-width: 72rem;
     margin: 0 auto;
 
+    p {
+        margin: 0;
+    }
+
     .palette {
         button {
             width: clamp(2em, 4em, 5vh);
