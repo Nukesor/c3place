@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
-use api_client::types::{Palette, SetPixelResponse};
+use api_client::types::{Limits, Palette, SetPixelResponse};
 use dioxus::{
     hooks::{UnboundedReceiver, use_coroutine},
     html::geometry::ClientPoint,
@@ -20,6 +20,7 @@ use crate::{
 pub struct PixelQueue {
     queue_sender: Coroutine<Action>,
     pub state: State,
+    pub limits: Signal<Limits>,
 }
 
 #[derive(Copy, Clone)]
@@ -40,6 +41,12 @@ pub fn use_pixel_queue_provider() {
         contingent,
     };
 
+    let mut limits = Signal::new(Limits {
+        seconds_per_pixel: 20,
+        contingent: 20,
+        current_contingent: None,
+    });
+
     let pointer_state = use_context::<PointerState>();
 
     let queue_sender = use_coroutine(move |mut rx: UnboundedReceiver<Action>| async move {
@@ -52,6 +59,8 @@ pub fn use_pixel_queue_provider() {
             state
                 .contingent
                 .set(config.current_contingent.unwrap_or(config.contingent) as usize);
+
+            limits.set(config);
 
             let socket = api_call(|c| async move { c.connect_pixel_socket().await }).await;
 
@@ -84,6 +93,7 @@ pub fn use_pixel_queue_provider() {
     use_context_provider(|| PixelQueue {
         queue_sender,
         state,
+        limits,
     });
 }
 

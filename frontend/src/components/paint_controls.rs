@@ -28,15 +28,30 @@ pub fn PaintControls() -> Element {
     });
 
     rsx! {
-        div { class: "flex panel items-center flex-col gap-2",
-            if pixel_queue.can_paint() && !pointer.is_painting() {
-                p { "Select a color to paint ({pixel_queue.state.contingent} pixels left)" }
-            } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
-                p { "You can paint the next pixel in {next}." }
-            }
+        div { class: "paint-controls flex panel items-center flex-col gap-2",
+            div { class: "flex justify-between w-full gap-2",
+                p { "{pixel_queue.state.contingent} / {pixel_queue.limits.read().contingent} pixels" }
 
-            if pointer.is_painting() {
-                p { "Click the canvas to paint ({pixel_queue.state.contingent} pixels left)" }
+                p {
+                    if pixel_queue.can_paint() && !pointer.is_painting() {
+                        "Select a color to paint"
+                    } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
+                        "You can paint the next pixel in {next}."
+                    }
+
+                    if pointer.is_painting() {
+                        "Click the canvas to paint"
+                    }
+                }
+
+                button { onclick: move |_| show_floor_plan.0.toggle(),
+                    if show_floor_plan.0() {
+                        "Hide map"
+                    } else {
+                        "Show map"
+                    }
+                }
+
             }
 
             div { class: "palette flex flex-wrap gap-2",
@@ -54,16 +69,6 @@ pub fn PaintControls() -> Element {
                     }
                 })}
 
-            }
-
-            div { class: "flex justify-end w-full",
-                button { onclick: move |_| show_floor_plan.0.toggle(),
-                    if show_floor_plan.0() {
-                        "Hide map"
-                    } else {
-                        "Show map"
-                    }
-                }
             }
         }
     }
