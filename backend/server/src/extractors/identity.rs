@@ -1,6 +1,10 @@
 use axum::{extract::FromRequestParts, http::request::Parts};
+use axum_extra::{
+    TypedHeader,
+    extract::CookieJar,
+    headers::{Authorization, authorization::Bearer},
+};
 use c3place_db::{DbClient, models};
-use http::HeaderValue;
 use sea_orm::TransactionTrait;
 use shared::identity::VerifyingKey;
 use uuid::Uuid;
@@ -36,7 +40,7 @@ impl FromRequestParts<AppState> for models::identity::Model {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         // Try the Authorization header first, then fall back to the session cookie.
-        let mut identity_id = identity_from_auth_header(parts)?;
+        let mut identity_id = identity_from_auth_header(parts, state).await?;
         if identity_id.is_none() {
             identity_id = uuid_from_cookie(parts, IDENTITY_COOKIE)?;
         }
@@ -77,7 +81,7 @@ impl FromRequestParts<AppState> for Option<models::identity::Model> {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         // Try the Authorization header first, then fall back to the session cookie.
-        let mut identity_id = identity_from_auth_header(parts)?;
+        let mut identity_id = identity_from_auth_header(parts, state).await?;
         if identity_id.is_none() {
             identity_id = uuid_from_cookie(parts, IDENTITY_COOKIE)?;
         }
@@ -107,13 +111,17 @@ impl FromRequestParts<AppState> for Option<models::identity::Model> {
 }
 
 ///  Try to extract a session UUID from the `Authorization: Bearer ...` header.
-fn identity_from_auth_header(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
-    let Some(header) = parts.headers.get("Authorization") else {
-        return Ok(None);
-    };
+async fn identity_from_auth_header(
+    parts: &mut Parts,
+    state: &AppState,
+) -> Result<Option<Uuid>, ApiError> {
+    let header: TypedHeader<Authorization<Bearer>> =
+        match TypedHeader::from_request_parts(parts, state).await {
+            Ok(header) => header,
+            Err(_) => return Ok(None),
+        };
 
-    let token = parse_bearer_token(header)?;
-    let uuid = Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
+    let uuid = Uuid::parse_str(&header.token()).map_err(|_| ApiError::Unauthorized {
         message: "Invalid identity token format".to_string(),
         redirect_url: Some("/".to_string()),
     })?;
@@ -121,84 +129,18 @@ fn identity_from_auth_header(parts: &Parts) -> Result<Option<Uuid>, ApiError> {
     Ok(Some(uuid))
 }
 
-/// Helper function to parse the Bearer token from Authorization header.
-fn parse_bearer_token(header_value: &HeaderValue) -> Result<String, ApiError> {
-    let header_str = header_value.to_str().map_err(|_| ApiError::Unauthorized {
-        message: "Invalid Authorization header format".to_string(),
-        redirect_url: Some("/".to_string()),
-    })?;
-
-    let token = header_str
-        .strip_prefix("Bearer ")
-        .ok_or_else(|| ApiError::Unauthorized {
-            message: "Authorization header must start with 'Bearer '".to_string(),
-            redirect_url: Some("/".to_string()),
-        })?;
-
-    let token = token.trim();
-
-    if token.is_empty() {
-        return Err(ApiError::Unauthorized {
-            message: "Got empty Bearer token".to_string(),
-            redirect_url: Some("/".to_string()),
-        });
-    }
-
-    Ok(token.to_string())
-}
-
 /// Try to extract a UUID from the cookie with the given name.
 fn uuid_from_cookie(parts: &Parts, cookie_name: &str) -> Result<Option<Uuid>, ApiError> {
-    let Some(cookie_header) = parts.headers.get("Cookie").and_then(|v| v.to_str().ok()) else {
+    let cookie_jar = CookieJar::from_headers(&parts.headers);
+
+    let Some(token) = cookie_jar.get(cookie_name) else {
         return Ok(None);
     };
 
-    // Manually parse the Cookie header.
-    let token = cookie_header
-        .split(';')
-        .filter_map(|pair| {
-            let (name, value) = pair.trim().split_once('=')?;
-            (name == cookie_name).then(|| value.to_string())
-        })
-        .next()
-        .ok_or_else(|| ApiError::Unauthorized {
-            message: "Missing identity cookie".to_string(),
-            redirect_url: Some("/".to_string()),
-        })?;
-
-    let uuid = Uuid::parse_str(&token).map_err(|_| ApiError::Unauthorized {
+    let uuid = Uuid::parse_str(token.value()).map_err(|_| ApiError::Unauthorized {
         message: "Invalid identity cookie format".to_string(),
         redirect_url: Some("/".to_string()),
     })?;
 
     Ok(Some(uuid))
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::http::HeaderValue;
-
-    use super::*;
-
-    #[test]
-    fn test_parse_bearer_token_success() {
-        let header = HeaderValue::from_static("Bearer abc123");
-        let result = parse_bearer_token(&header);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "abc123");
-    }
-
-    #[test]
-    fn test_parse_bearer_token_missing_bearer() {
-        let header = HeaderValue::from_static("abc123");
-        let result = parse_bearer_token(&header);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_parse_bearer_token_empty_token() {
-        let header = HeaderValue::from_static("Bearer ");
-        let result = parse_bearer_token(&header);
-        assert!(result.is_err());
-    }
 }

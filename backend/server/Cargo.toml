@@ -18,7 +18,7 @@ api-client = { path = "../api-client" }
 api-types = { workspace = true, features = ["openapi"] }
 arc-swap = "1.9.5"
 axum = { version = "0.8", features = ["http2", "multipart", "ws"] }
-axum-extra = { version = "0.12", features = ["typed-header"] }
+axum-extra = { version = "0.12", features = ["typed-header", "cookie"] }
 c3place_db.workspace = true
 clap.workspace = true
 color-eyre.workspace = true
