@@ -5,10 +5,19 @@ use shared::identity::{VerifyingKey, signature_from_base64, verify_identity};
 
 use crate::{extractors::IDENTITY_COOKIE, log_prelude::*, route_prelude::*};
 
+/// How long the identity cookie is kept by the browser in seconds.
+///
+/// Browser websockets can only authenticate via the cookie, so it must to outlive the browser
+/// session. Since the project only lives for a vew days, we go for 20 days.
+const IDENTITY_COOKIE_MAX_AGE: u64 = 60 * 60 * 24 * 20;
+
 /// Register a new identity.
 ///
 /// Once registered, this identity can be used to set pixels on the canvas.
 /// The uuid is both, your password and your username. Don't lose it.
+///
+/// We send both a api token, and set a cookie.
+/// The cookie is necessary, as webhook route authorization doesn't accept headers.
 #[utoipa::path(
     post,
     path = "/api/identity",
@@ -42,7 +51,8 @@ pub async fn register_identity(
     let cookie_header = (
         "Set-Cookie".to_string(),
         format!(
-            "{IDENTITY_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
+            "{IDENTITY_COOKIE}={}; Path=/; Max-Age={IDENTITY_COOKIE_MAX_AGE}; HttpOnly; \
+             SameSite=Strict",
             payload.uuid
         ),
     );
