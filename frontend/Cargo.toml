@@ -12,6 +12,21 @@ dead-code = "allow"
 [features]
 dev = []
 
+[profile.wasm-dev]
+inherits = "dev"
+# a bit slower, but smaller
+opt-level = "s"
+# less debug info, makes for the biggest size reduction
+debug = "line-tables-only"
+# needed for hot reload
+debug-assertions = true
+incremental = true
+overflow-checks = false
+panic = "unwind"
+
+[profile.wasm-dev.package."*"]
+opt-level = 2
+
 [dependencies]
 anyhow = "1.0.105"
 api-client = { path = "../backend/api-client" }
