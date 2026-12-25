@@ -9,6 +9,8 @@ use dioxus::{
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, BlobPropertyBag, HtmlCanvasElement, ImageBitmap};
 
+use crate::web_error::WebResult;
+
 const MIN_SCALE: f64 = 0.1;
 const MAX_SCALE: f64 = 40.0;
 
@@ -41,7 +43,7 @@ pub fn use_dom_canvas() -> DOMCanvas {
 }
 
 /// Convert raw bytes to something we can draw using the DOM canvas API.
-pub async fn bytes_to_webp_image(bytes: &Bytes) -> anyhow::Result<ImageBitmap> {
+pub async fn bytes_to_webp_image(bytes: &Bytes) -> WebResult<ImageBitmap> {
     let parts = js_sys::Array::new();
     let bytes = js_sys::Uint8Array::new_from_slice(bytes);
     parts.push(bytes.as_ref());
@@ -52,7 +54,7 @@ pub async fn bytes_to_webp_image(bytes: &Bytes) -> anyhow::Result<ImageBitmap> {
         .map_err(|e| anyhow!("Failed to create blob: {e:?}"))?;
 
     let bitmap = web_sys::window()
-        .unwrap()
+        .context("Could not get window")?
         .create_image_bitmap_with_blob(&blob)
         .map_err(|e| anyhow!("Failed to create image bitmap from blob: {e:?}"))?
         .await
@@ -63,67 +65,63 @@ pub async fn bytes_to_webp_image(bytes: &Bytes) -> anyhow::Result<ImageBitmap> {
 }
 
 impl DOMCanvas {
-    pub fn set_element(&mut self, el: Event<MountedData>) {
+    pub fn set_element(&mut self, el: Event<MountedData>) -> WebResult<()> {
         let converted = el
             .data()
             .as_web_event()
-            .dyn_into::<web_sys::HtmlCanvasElement>()
-            .unwrap();
+            .dyn_into::<web_sys::HtmlCanvasElement>()?;
         self.element.set(Some(converted));
+
+        Ok(())
     }
 
-    pub fn set_canvas_image(&self, image: ImageBitmap) {
+    pub fn set_canvas_image(&self, image: ImageBitmap) -> WebResult<()> {
         let Some(canvas) = &*self.element.read() else {
-            return;
+            return Err(anyhow!("Canvas not set").into());
         };
         canvas.set_width(image.width());
         canvas.set_height(image.height());
-        let context = canvas
-            .get_context("2d")
-            .unwrap()
-            .unwrap()
-            .dyn_into::<web_sys::CanvasRenderingContext2d>()
-            .unwrap();
-        context
-            .draw_image_with_image_bitmap(&image, 0.0, 0.0)
-            .unwrap();
+        let context = self.canvas_context()?;
+
+        context.draw_image_with_image_bitmap(&image, 0.0, 0.0)?;
+
+        Ok(())
     }
 
     /// Bulk-update some of pixels on the canvas.
-    pub fn update_canvas_pixels(&self, pixels: Vec<Pixel>) {
-        let Some(canvas) = &*self.element.read() else {
-            return;
-        };
-
-        let context = canvas
-            .get_context("2d")
-            .unwrap()
-            .unwrap()
-            .dyn_into::<web_sys::CanvasRenderingContext2d>()
-            .unwrap();
+    pub fn update_canvas_pixels(&self, pixels: Vec<Pixel>) -> WebResult<()> {
+        let context = self.canvas_context()?;
 
         for pixel in pixels {
             context.set_fill_style_str(&pixel.color.as_web_hex_string());
             context.fill_rect(pixel.x.into(), pixel.y.into(), 1.0, 1.0);
         }
+
+        Ok(())
     }
 
-    pub fn set_canvas_pixel(&self, client_point: ClientPoint, color: Palette) {
-        let Some(canvas) = &*self.element.read() else {
-            return;
-        };
-
+    pub fn set_canvas_pixel(&self, client_point: ClientPoint, color: Palette) -> WebResult<()> {
         let canvas_point = self.client_point_to_canvas_point(client_point);
 
-        let context = canvas
-            .get_context("2d")
-            .unwrap()
-            .unwrap()
-            .dyn_into::<web_sys::CanvasRenderingContext2d>()
-            .unwrap();
+        let context = self.canvas_context()?;
 
         context.set_fill_style_str(&color.as_web_hex_string());
         context.fill_rect(canvas_point.x, canvas_point.y, 1.0, 1.0);
+
+        Ok(())
+    }
+
+    fn canvas_context(&self) -> WebResult<web_sys::CanvasRenderingContext2d> {
+        let Some(canvas) = &*self.element.read() else {
+            return Err(anyhow!("Canvas not set").into());
+        };
+
+        let context = canvas
+            .get_context("2d")?
+            .context("Could not get canvas context")?
+            .dyn_into::<web_sys::CanvasRenderingContext2d>()?;
+
+        Ok(context)
     }
 
     pub fn pan_by(&mut self, offset: Vector2D<f64, ClientSpace>) {
