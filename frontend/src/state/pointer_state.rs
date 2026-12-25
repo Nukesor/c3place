@@ -22,6 +22,13 @@ impl PointerState {
         matches!(&*self.painting.read(), PaintState::Painting { .. },)
     }
 
+    pub fn is_painting_color(&self, val: Palette) -> bool {
+        matches!(
+            &*self.painting.read(),
+            PaintState::Painting { color, .. } if color == &val,
+        )
+    }
+
     pub fn stop_painting(&mut self) {
         self.painting.set(PaintState::NotPainting);
     }

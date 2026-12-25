@@ -74,6 +74,10 @@ pub fn PaintControls() -> Element {
                                 });
                         },
                         style: "background-color: {color.as_web_hex_string()};",
+                        class:
+                            if pointer.is_painting_color(color) {
+                            "selected"
+                        },
                     }
                 })}
 
