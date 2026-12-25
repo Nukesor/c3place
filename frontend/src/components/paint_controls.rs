@@ -39,7 +39,7 @@ pub fn PaintControls() -> Element {
                 }
 
                 if pointer.is_painting() {
-                    div { class: "flex gap-2 flex-wrap content-center justify-center",
+                    div { class: "flex gap-2 flex-wrap content-center items-center justify-center",
                         p { "Click the canvas to paint" }
 
                         button {
@@ -62,7 +62,7 @@ pub fn PaintControls() -> Element {
 
             }
 
-            div { class: "palette flex flex-wrap gap-2",
+            div { class: "palette",
                 {Palette::iter().map(|color| rsx! {
                     button {
                         onclick: move |_| {
