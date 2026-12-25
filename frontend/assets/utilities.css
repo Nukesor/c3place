@@ -56,6 +56,27 @@
     width: 100%;
 }
 
+.max-w-lg {
+    max-width: 40em;
+}
+
 .m-0 {
     margin: 0;
+}
+
+.mx-auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.block {
+    display: block;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.overflow-auto {
+    overflow: auto;
 }

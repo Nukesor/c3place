@@ -14,15 +14,31 @@ pub struct AuthState {
     /// and on login.
     pub group_id: Signal<Option<Uuid>>,
     /// If this is true, we'll show the user a little welcome message.
-    pub just_registered: Signal<bool>,
+    pub newly_logged_in: Signal<bool>,
 }
 
 impl AuthState {
     const TOKEN_KEY: &str = "c3place_identity";
+    const REGISTER_URL_KEY: &str = "c3place_register_url";
 
     /// Retrieve the bearer token from localStorage.
     pub fn get_token() -> Option<String> {
         LocalStorage::raw().get_item(Self::TOKEN_KEY).ok().flatten()
+    }
+
+    /// Retrieve the register token from localStorage.
+    pub fn get_register_url() -> Option<String> {
+        LocalStorage::raw()
+            .get_item(Self::REGISTER_URL_KEY)
+            .ok()
+            .flatten()
+    }
+
+    pub fn store_register_url(url: &str) {
+        // Uses [`LocalStorage::raw()`] to write the URL as a plain string.
+        // [`LocalStorage::set()`] would JSON-serialize it, wrapping the it in
+        // extra quotes.
+        let _ = LocalStorage::raw().set_item(Self::REGISTER_URL_KEY, url);
     }
 
     /// Set the auth state to logged-in and persist the token.
@@ -34,7 +50,7 @@ impl AuthState {
         // extra quotes.
         let _ = LocalStorage::raw().set_item(Self::TOKEN_KEY, token);
         self.logged_in.set(true);
-        self.just_registered.set(true);
+        self.newly_logged_in.set(true);
     }
 
     /// Clear the auth state and remove the persisted token.

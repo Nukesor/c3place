@@ -16,6 +16,9 @@ pub fn Register(id: Uuid, signature: String) -> Element {
 
     use_effect(move || match &*response.read() {
         Some(Ok(_)) => {
+            if let Some(url) = current_url() {
+                AuthState::store_register_url(&url);
+            }
             tracing::debug!("Logged in!");
             auth.login(&id.to_string());
             navigator().replace(Route::Home {});
@@ -37,4 +40,8 @@ pub fn Register(id: Uuid, signature: String) -> Element {
             }
         }
     }
+}
+
+fn current_url() -> Option<String> {
+    web_sys::window()?.location().href().ok()
 }
