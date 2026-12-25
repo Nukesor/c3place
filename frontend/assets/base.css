@@ -25,6 +25,7 @@ body {
 
 body {
     font-family: monospace;
+    font-size: 15px;
     background-color: var(--color-dark);
     color: var(--color-neutral);
 }
@@ -41,9 +42,13 @@ button,
     cursor: pointer;
 
     &:hover {
-        background-color: var(--color-additional-08);
         border-color: var(--color-neutral);
     }
+}
+
+a {
+    color: var(--color-additional-06);
+    word-break: break-all;
 }
 
 a.button {
@@ -58,4 +63,8 @@ input {
 .panel {
     background-color: var(--color-additional-09);
     padding: 1em;
+}
+
+h1 {
+    font-size: 1.25rem;
 }

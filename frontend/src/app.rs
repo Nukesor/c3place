@@ -39,7 +39,7 @@ pub fn App() -> Element {
     let mut auth = use_context_provider(|| AuthState {
         logged_in: Signal::new(AuthState::get_token().is_some()),
         group_id: Signal::new(None),
-        just_registered: Signal::new(false),
+        newly_logged_in: Signal::new(false),
     });
 
     use_context_provider(PointerState::new);
