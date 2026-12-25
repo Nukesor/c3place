@@ -58,7 +58,6 @@ pub fn About(onclose: EventHandler) -> Element {
                 a { href: "{api_docs_url}", "{api_docs_url}" }
             }
 
-
             h3 { "Have fun!" }
 
             p {
