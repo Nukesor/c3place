@@ -58,7 +58,10 @@ pub fn PaintedCanvas() -> Element {
                             continue;
                         }
                     };
-                    canvas.set_canvas_image(decoded)
+                    if let Err(e) = canvas.set_canvas_image(decoded) {
+                        tracing::error!("{e:?}");
+                        continue;
+                    };
                 }
                 Err(err) => {
                     tracing::error!("Initial image sync failed, reloading canvas: {err}");
@@ -70,7 +73,12 @@ pub fn PaintedCanvas() -> Element {
             // All follow-up messages are bulked pixel updates
             loop {
                 match socket.next_update().await {
-                    Ok(Some(pixels)) => canvas.update_canvas_pixels(pixels),
+                    Ok(Some(pixels)) => {
+                        if let Err(e) = canvas.update_canvas_pixels(pixels) {
+                            tracing::error!("{e:?}");
+                            break;
+                        };
+                    }
                     Ok(None) => break,
                     Err(error) => {
                         tracing::error!("Update socket failed, reloading canvas: {error}");
@@ -112,7 +120,13 @@ pub fn PaintedCanvas() -> Element {
             div {
                 class: "canvas-transform",
                 style: canvas.style_for_transform(),
-                canvas { onmounted: move |el| { canvas.set_element(el) } }
+                canvas {
+                    onmounted: move |el| {
+                        if let Err(e) = canvas.set_element(el) {
+                            tracing::error!("{e:?}");
+                        }
+                    },
+                }
                 if show_floor_plan.0() {
                     // TODO: Parameterize the floor plan url
                     img { class: "floor-plan", src: "/floor_0.png", alt: "" }
@@ -180,9 +194,11 @@ fn onpointerdown(
 
     // Capture the pointer.
     let pointer_id = e.as_web_event().pointer_id();
-    if let Some(element) = canvas_input {
-        element.set_pointer_capture(pointer_id).unwrap();
-    }
+    if let Some(element) = canvas_input
+        && let Err(e) = element.set_pointer_capture(pointer_id)
+    {
+        tracing::error!("{e:?}");
+    };
 
     pointer
         .gesture
@@ -205,7 +221,10 @@ fn onpointerup(
         let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
         pixel_queue.send_set_pixel(canvas_point, color);
 
-        canvas.set_canvas_pixel(e.client_coordinates(), color);
+        if let Err(e) = canvas.set_canvas_pixel(e.client_coordinates(), color) {
+            tracing::error!("{e:?}");
+        };
+
         if !pixel_queue.can_paint() {
             pointer.painting.set(PaintState::NotPainting);
         }
