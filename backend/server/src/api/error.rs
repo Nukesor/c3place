@@ -3,7 +3,8 @@ use axum::{
     Json,
     response::{IntoResponse, Response},
 };
-use http::StatusCode;
+use axum_extra::TypedHeader;
+use http::{HeaderValue, StatusCode};
 use sea_orm::{RuntimeErr, SqlxError};
 
 use crate::log_prelude::*;
@@ -100,6 +101,12 @@ impl IntoResponse for ApiError {
                     response.headers_mut().insert(
                         "Location",
                         url.parse().unwrap_or_else(|_| "/".parse().unwrap()),
+                    );
+                    response.headers_mut().insert(
+                        "Set-Cookie",
+                        HeaderValue::from_static(
+                            "identity_cookie=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict",
+                        ),
                     );
                 }
 

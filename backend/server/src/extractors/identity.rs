@@ -121,7 +121,7 @@ async fn identity_from_auth_header(
             Err(_) => return Ok(None),
         };
 
-    let uuid = Uuid::parse_str(&header.token()).map_err(|_| ApiError::Unauthorized {
+    let uuid = Uuid::parse_str(header.token()).map_err(|_| ApiError::Unauthorized {
         message: "Invalid identity token format".to_string(),
         redirect_url: Some("/".to_string()),
     })?;
