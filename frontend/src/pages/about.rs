@@ -5,6 +5,9 @@ use crate::state::auth_state::AuthState;
 /// Screen showing info about the app
 #[component]
 pub fn About(onclose: EventHandler) -> Element {
+    let repo_url = "https://github.com/Nukesor/c3place";
+    let api_docs_url = "https://c3place.de/swagger-ui/#/";
+
     rsx! {
         div { class: "panel max-w-lg overflow-auto",
             div { class: "flex gap-2 items-center justify-between",
@@ -40,6 +43,21 @@ pub fn About(onclose: EventHandler) -> Element {
 
                 "Breaking the rules will get you banned without warning."
             }
+
+            h3 { "Repository and API docs" }
+
+            p {
+                "The repository can be found over here:"
+                br {}
+                a { href: "{repo_url}", "{repo_url}" }
+                br {}
+                br {}
+
+                "The api docs can be found over here:"
+                br {}
+                a { href: "{api_docs_url}", "{api_docs_url}" }
+            }
+
 
             h3 { "Have fun!" }
 
