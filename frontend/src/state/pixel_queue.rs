@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use api_client::types::{Limits, Palette, SetPixelResponse};
 use dioxus::{
     hooks::{UnboundedReceiver, use_coroutine},
@@ -51,42 +51,11 @@ pub fn use_pixel_queue_provider() {
 
     let queue_sender = use_coroutine(move |mut rx: UnboundedReceiver<Action>| async move {
         loop {
-            let Ok(config) = api_call(|c| async move { c.limits().await }).await else {
-                continue;
+            if let Err(e) = try_run(&mut state, &mut limits, pointer_state, &mut rx).await {
+                tracing::error!("{e:?}");
+                // wait and retry
+                sleep(Duration::from_secs(3)).await;
             };
-
-            tracing::debug!("{config:?}");
-            state
-                .contingent
-                .set(config.current_contingent.unwrap_or(config.contingent) as usize);
-
-            limits.set(config);
-
-            let socket = api_call(|c| async move { c.connect_pixel_socket().await }).await;
-
-            let mut socket = match socket {
-                Ok(s) => s,
-                Err(e) => {
-                    tracing::error!("{e:?}");
-                    // wait and retry
-                    sleep(Duration::from_secs(3)).await;
-                    continue;
-                }
-            };
-
-            while let Some(action) = rx.next().await {
-                match action {
-                    Action::SetPixel { point, color } => {
-                        if let Err(e) =
-                            set_pixel(state, &mut socket, point, color, pointer_state).await
-                        {
-                            // Something's broken, reset the coroutine
-                            tracing::error!("{e:?}");
-                            break;
-                        }
-                    }
-                }
-            }
         }
     });
 
@@ -95,6 +64,36 @@ pub fn use_pixel_queue_provider() {
         state,
         limits,
     });
+}
+
+async fn try_run(
+    state: &mut State,
+    limits: &mut Signal<Limits>,
+    pointer_state: PointerState,
+    rx: &mut UnboundedReceiver<Action>,
+) -> Result<()> {
+    // Set contingent by querying server
+    let config = api_call(|c| async move { c.limits().await }).await?;
+
+    tracing::debug!("{config:?}");
+    state
+        .contingent
+        .set(config.current_contingent.unwrap_or(config.contingent) as usize);
+    limits.set(config);
+
+    // Connect to socket for writing
+    let mut socket = api_call(|c| async move { c.connect_pixel_socket().await }).await?;
+
+    // Process incoming messages indefinitely
+    while let Some(action) = rx.next().await {
+        match action {
+            Action::SetPixel { point, color } => {
+                set_pixel(*state, &mut socket, point, color, pointer_state).await?;
+            }
+        }
+    }
+
+    Ok(())
 }
 
 pub fn use_pixel_queue() -> PixelQueue {
@@ -113,9 +112,10 @@ async fn set_pixel(
         .await?;
 
     // TODO: retry
-    let Ok(Some(response)) = socket.next_response().await else {
-        return Err(anyhow!("socket closed or broken"));
-    };
+    let response = socket
+        .next_response()
+        .await?
+        .context("Socket closed or broken")?;
 
     tracing::debug!("{response:?}");
 
@@ -140,9 +140,7 @@ async fn set_pixel(
             message,
             source_error,
         } => {
-            return Err(anyhow!(
-                "Error setting pixel: {message}\n\nSource: {source_error}"
-            ));
+            anyhow::bail!("Error setting pixel: {message}\n\nSource: {source_error}");
         }
     }
 
@@ -155,6 +153,9 @@ async fn set_pixel(
     if let Some(next) = *state.next_pixel.peek()
         && *state.contingent.peek() == 0
     {
+        // wait in the background
+        // TODO this could lead to race conditions with other pixel queue
+        // operations
         spawn(async move {
             sleep(next - Instant::now()).await;
             *state.contingent.write() += 1;
