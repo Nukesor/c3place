@@ -38,6 +38,7 @@ impl ApiClient {
 
         let client = Client::builder()
             .default_headers(headers)
+            .http1_only()
             .build()
             .expect("Failed to build ApiClient");
 
