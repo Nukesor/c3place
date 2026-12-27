@@ -31,4 +31,17 @@ impl DbClient {
     ) -> Result<identity::Model, DbErr> {
         identity.update(&self.tx).await
     }
+
+    /// Ban all identities with the given number ids.
+    ///
+    /// Returns the amount of identities that were found.
+    pub async fn ban_identities(&self, number_ids: Vec<i32>) -> Result<u64, DbErr> {
+        let result = identity::Entity::update_many()
+            .col_expr(identity::Column::Banned, Expr::value(true))
+            .filter(identity::Entity::COLUMN.number_id.is_in(number_ids))
+            .exec(&self.tx)
+            .await?;
+
+        Ok(result.rows_affected)
+    }
 }

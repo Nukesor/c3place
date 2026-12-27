@@ -1,5 +1,6 @@
 use api_types::{Group, RegisterIdentity};
 use c3place::extractors::IDENTITY_COOKIE;
+use c3place_db::DbClient;
 use color_eyre::Result;
 use rstest::*;
 
@@ -57,6 +58,25 @@ mod identity_authentication {
 
         // The identity is accepted, but it isn't part of any group.
         expect_code(identity.client.get_current_group().await, 404);
+
+        ctx.cleanup().await
+    }
+
+    /// A banned identity is rejected, even when it registers again.
+    #[rstest]
+    #[tokio::test]
+    async fn test_banned_identity(#[future] test_context: TestContext) -> Result<()> {
+        let ctx = test_context.await;
+
+        let identity = create_identity(&ctx).await?;
+        let db = DbClient::from_db(&ctx.db).await?;
+        let number_id = db.get_identity(identity.uuid).await?.number_id;
+        assert_eq!(db.ban_identities(vec![number_id]).await?, 1);
+        db.commit().await?;
+
+        expect_code(identity.client.get_current_group().await, 401);
+        expect_code(identity.client.limits().await, 401);
+        expect_code(identity.register().await, 401);
 
         ctx.cleanup().await
     }

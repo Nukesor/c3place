@@ -38,6 +38,20 @@ async fn main() -> Result<()> {
                 .wrap_err("Failed to connect to database")?;
             Ok(())
         }
+        Commands::Ban { number_ids } => {
+            let db = Database::connect(&config.database_url)
+                .await
+                .wrap_err("Failed to connect to database")?;
+            let client = DbClient::from_db(&db).await?;
+
+            let requested = number_ids.len();
+            let banned = client.ban_identities(number_ids).await?;
+            client.commit().await?;
+
+            info!("Banned {banned} of {requested} requested identities");
+
+            Ok(())
+        }
         Commands::CreateGroup { name } => {
             let db = Database::connect(&config.database_url)
                 .await

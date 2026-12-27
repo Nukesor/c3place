@@ -53,6 +53,11 @@ pub enum Commands {
     },
     /// Create a new group via CLI
     CreateGroup { name: String },
+    /// Ban identities by their number ids
+    Ban {
+        #[arg(required = true)]
+        number_ids: Vec<i32>,
+    },
     /// Run the database migration
     Migrate {},
     /// Drop the database and create the database.

@@ -28,6 +28,7 @@ const IDENTITY_COOKIE_MAX_AGE: u64 = 60 * 60 * 24 * 20;
             ("Set-Cookie" = String, description = "Identity cookie for requests"),
         )),
         (status = 400, description = "Malformed identity signature", body = ErrorResponse),
+        (status = 401, description = "The identity is banned", body = ErrorResponse),
         (status = 403, description = "Invalid identity signature", body = ErrorResponse),
     )
 )]
@@ -58,7 +59,13 @@ pub async fn register_identity(
     );
 
     // Don't attempt to re-register if it's already registered.
-    if db.find_identity(payload.uuid).await?.is_some() {
+    if let Some(identity) = db.find_identity(payload.uuid).await? {
+        if identity.banned {
+            return Err(ApiError::Unauthorized {
+                message: format!("Identity {} is banned", identity.number_id),
+                redirect_url: None,
+            });
+        }
         return Ok([cookie_header]);
     }
 

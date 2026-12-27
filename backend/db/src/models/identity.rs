@@ -14,6 +14,8 @@ pub struct Model {
     pub id: Uuid,
     /// Internal 32bit id that can be used in foreign keys without having to use 128bit UUIDs.
     pub number_id: i32,
+    /// Whether identities are banned.
+    pub banned: bool,
     pub group_id: Option<Uuid>,
     #[sea_orm(belongs_to, from = "group_id", to = "id")]
     pub group: HasOne<super::group::Entity>,

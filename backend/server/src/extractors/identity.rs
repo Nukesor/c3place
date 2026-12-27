@@ -67,6 +67,7 @@ impl FromRequestParts<AppState> for models::identity::Model {
                 message: "Identity is not registered".to_string(),
                 redirect_url: Some("/".to_string()),
             })?;
+        reject_banned(&identity)?;
 
         Ok(identity)
     }
@@ -105,9 +106,22 @@ impl FromRequestParts<AppState> for Option<models::identity::Model> {
                 message: "Identity is not registered".to_string(),
                 redirect_url: Some("/".to_string()),
             })?;
+        reject_banned(&identity)?;
 
         Ok(Some(identity))
     }
+}
+
+/// Reject banned identities as unauthorized.
+fn reject_banned(identity: &models::identity::Model) -> Result<(), ApiError> {
+    if identity.banned {
+        return Err(ApiError::Unauthorized {
+            message: format!("Identity {} is banned", identity.number_id),
+            redirect_url: Some("/".to_string()),
+        });
+    }
+
+    Ok(())
 }
 
 ///  Try to extract a session UUID from the `Authorization: Bearer ...` header.
