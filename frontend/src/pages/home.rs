@@ -19,7 +19,7 @@ pub fn Home() -> Element {
         div { class: "ui-overlay flex flex-col justify-between items-center gap-2",
             div { class: "flex justify-between gap-2 items-start w-full",
                 div { class: "panel",
-                    h1 { class: "m-0", "c3place" }
+                    h1 { class: "m-0", "c3place.de" }
                 }
 
                 button { onclick: move |_| show_about_modal.toggle(), "About" }
