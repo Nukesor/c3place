@@ -8,6 +8,8 @@ deploy_dir="$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")")"
 
 remote="arch@c3place"
 
+echo "Uploading configuration to server..."
+
 rsync -az --delete \
     --exclude=/bootstrap.sh \
     --exclude=/deploy.sh \

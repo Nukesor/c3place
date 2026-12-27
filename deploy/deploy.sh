@@ -30,7 +30,9 @@ fi
 
 # Upload the deployment files and binary
 "$repo_root/deploy/sync.sh"
+echo "Uploading backend binary..."
 scp -q "$binary" "$remote:$remote_bin"
 
 # Run the deployment on the server
+echo "Running deployment script on server..."
 ssh -t "$remote" "bash /home/arch/deploy/remote/deploy.sh $(printf '%q' "$remote_bin")"
