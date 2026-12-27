@@ -30,6 +30,10 @@ struct Cli {
     // Don't use the printer
     #[arg(short, long, default_value = "false")]
     no_print: bool,
+
+    /// Override the base URL from the config
+    #[arg(long)]
+    base_url: Option<String>,
 }
 
 pub fn main() -> Result<()> {
@@ -81,8 +85,10 @@ pub fn main() -> Result<()> {
         let base_64_sig = signature_to_base64(&signature);
 
         let url = format!(
-            "{}/register?id={id}&signature={base_64_sig}",
-            config.server.base_url.trim_end_matches('/')
+            "https://{}/register?id={id}&signature={base_64_sig}",
+            cli.base_url
+                .as_deref()
+                .unwrap_or(config.server.base_url.trim_end_matches('/'))
         );
 
         info!("Creating new identity QR code with URL: {url}");
@@ -97,6 +103,8 @@ pub fn main() -> Result<()> {
                     escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
                 }
             }
+        } else {
+            println!("{url}");
         }
 
         // Wait a few secs for the printer to do its job.
