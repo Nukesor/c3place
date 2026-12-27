@@ -3,7 +3,6 @@ use axum::{
     Json,
     response::{IntoResponse, Response},
 };
-use axum_extra::TypedHeader;
 use http::{HeaderValue, StatusCode};
 use sea_orm::{RuntimeErr, SqlxError};
 
