@@ -39,9 +39,16 @@ button,
     /*border: 0;*/
     font-weight: bold;
     background-color: var(--color-additional-09);
-    cursor: pointer;
 
-    &:hover {
+    &:enabled {
+        cursor: pointer;
+    }
+
+    &:disabled {
+        filter: grayscale(80%);
+    }
+
+    &:hover:enabled {
         border-color: var(--color-neutral);
     }
 }

@@ -68,6 +68,7 @@ pub fn PaintControls() -> Element {
                         onclick: move |_| {
                             pointer.start_painting(&pixel_queue, color);
                         },
+                        disabled: !pixel_queue.can_paint(),
                         style: "background-color: {color.as_web_hex_string()};",
                         class:
                             if pointer.is_painting_color(color) {
