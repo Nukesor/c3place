@@ -36,11 +36,12 @@ impl ApiClient {
             );
         }
 
-        let client = Client::builder()
-            .default_headers(headers)
-            .http1_only()
-            .build()
-            .expect("Failed to build ApiClient");
+        let builder = Client::builder().default_headers(headers);
+        // The browser picks the HTTP version itself on wasm, so reqwest has no such option there.
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = builder.http1_only();
+
+        let client = builder.build().expect("Failed to build ApiClient");
 
         Self { client, base_url }
     }
