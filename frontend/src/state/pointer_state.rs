@@ -4,6 +4,8 @@ use dioxus::{
     prelude::*,
 };
 
+use crate::state::pixel_queue::PixelQueue;
+
 /// How far a pointer may travel before the gesture counts as a drag instead of a tap.
 const TAP_MOVE_THRESHOLD: f64 = 8.0;
 
@@ -20,6 +22,17 @@ impl PointerState {
 
     pub fn is_painting(&self) -> bool {
         matches!(&*self.painting.read(), PaintState::Painting { .. },)
+    }
+
+    pub fn start_painting(&mut self, pixel_queue: &PixelQueue, color: Palette) {
+        if self.is_painting() || !pixel_queue.can_paint() {
+            return;
+        }
+
+        self.painting.set(PaintState::Painting {
+            hover_position: None,
+            color,
+        })
     }
 
     pub fn is_painting_color(&self, val: Palette) -> bool {
