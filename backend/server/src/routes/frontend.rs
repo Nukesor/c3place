@@ -52,8 +52,23 @@ pub async fn frontend_files(path: Option<Path<String>>) -> Result<impl IntoRespo
             header::CONTENT_TYPE,
             HeaderValue::from_str(&mime_type).unwrap(),
         )
+        .header(
+            header::CACHE_CONTROL,
+            cache_control_for(file.path().to_str()),
+        )
         .body(Body::from(file.contents()))
         .unwrap())
+}
+
+#[cfg(feature = "release")]
+fn cache_control_for(path: Option<&str>) -> &'static str {
+    match path {
+        // 30 days
+        Some(path) if path.starts_with("assets/") => "public, max-age=2592000, immutable",
+        Some("index.html") | None => "no-cache",
+        // 1 hour
+        Some(_) => "public, max-age=3600",
+    }
 }
 
 /// Serve all other static files of the frontend.
