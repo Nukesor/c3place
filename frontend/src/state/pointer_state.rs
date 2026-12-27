@@ -25,7 +25,7 @@ impl PointerState {
     }
 
     pub fn start_painting(&mut self, pixel_queue: &PixelQueue, color: Palette) {
-        if self.is_painting() || !pixel_queue.can_paint() {
+        if !pixel_queue.can_paint() {
             return;
         }
 
