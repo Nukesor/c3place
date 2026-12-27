@@ -57,6 +57,16 @@ impl RateLimitEntry {
         (elapsed_secs / config.seconds_per_pixel).min(config.contingent)
     }
 
+    /// Return the time when the next pixel can be set in milliseconds
+    pub fn next_pixel_in(&self, config: &RateLimitConfig) -> u64 {
+        let next_pixel = self.contingent_timer
+            + Duration::from_secs(config.seconds_per_pixel)
+                * (self.get_contingent(config) + 1) as u32;
+        next_pixel
+            .saturating_duration_since(Instant::now())
+            .as_millis() as u64
+    }
+
     /// Update the timer based on the amount of set pixels.
     pub fn update_timer(&mut self, config: &RateLimitConfig, pixels: u64) {
         let contingent = self.get_contingent(config);
@@ -352,13 +362,8 @@ async fn process_request(
         _ => RateLimitEntry::default(),
     };
 
-    // The contingent grows by one pixel every `seconds_per_pixel` seconds after the timer.
     let contingent = limit.get_contingent(config);
-    let next_pixel_at =
-        limit.contingent_timer + Duration::from_secs(config.seconds_per_pixel * (contingent + 1));
-    let next_pixel = next_pixel_at
-        .saturating_duration_since(Instant::now())
-        .as_millis() as u64;
+    let next_pixel = limit.next_pixel_in(config);
 
     let response = if pixel_was_set {
         SetPixelResponse::Success {

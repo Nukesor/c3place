@@ -22,6 +22,7 @@ pub async fn serve_rate_limits(
     rate_limits: RateLimitCache,
 ) -> Result<(Option<[(String, String); 1]>, Json<Limits>), ApiError> {
     let mut current_contingent = None;
+    let mut next_pixel = None;
     let mut header = None;
 
     if let Some(identity) = identity {
@@ -37,6 +38,7 @@ pub async fn serve_rate_limits(
 
         if let Some(limit) = limit {
             current_contingent = Some(limit.get_contingent(&config));
+            next_pixel = Some(limit.next_pixel_in(&config));
         } else {
             // If there's no entry, the user can set the max available contingent.
             current_contingent = Some(config.contingent)
@@ -47,6 +49,7 @@ pub async fn serve_rate_limits(
         seconds_per_pixel: config.seconds_per_pixel,
         contingent: config.contingent,
         current_contingent,
+        next_pixel,
     };
 
     Ok((header, Json(limits)))

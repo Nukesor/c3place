@@ -45,6 +45,7 @@ pub fn use_pixel_queue_provider() {
         seconds_per_pixel: 20,
         contingent: 20,
         current_contingent: None,
+        next_pixel: None,
     });
 
     let pointer_state = use_context::<PointerState>();
@@ -79,6 +80,13 @@ async fn try_run(
     state
         .contingent
         .set(config.current_contingent.unwrap_or(config.contingent) as usize);
+
+    state.next_pixel.set(
+        config
+            .next_pixel
+            .map(|next_pixel| Instant::now() + Duration::from_millis(next_pixel)),
+    );
+    set_next_pixel(*state);
     limits.set(config);
 
     // Connect to socket for writing
@@ -148,21 +156,30 @@ async fn set_pixel(
         pointer_state.painting.set(PaintState::NotPainting);
     }
 
-    // If contingent is now empty and we know when it will increase,
-    // wait for the countdown, then increase it
-    if let Some(next) = *state.next_pixel.peek()
-        && *state.contingent.peek() == 0
-    {
-        // wait in the background
-        // TODO this could lead to race conditions with other pixel queue
-        // operations
-        spawn(async move {
-            sleep(next - Instant::now()).await;
-            *state.contingent.write() += 1;
-        });
-    }
+    set_next_pixel(state);
 
     Ok(())
+}
+
+/// Add one pixel to the contingent, once the next_pixel countdown finished.
+fn set_next_pixel(mut state: State) {
+    let Some(next) = *state.next_pixel.peek() else {
+        return;
+    };
+
+    if *state.contingent.peek() != 0 {
+        return;
+    }
+
+    // Wait in the background
+    spawn(async move {
+        sleep(next.saturating_duration_since(Instant::now())).await;
+
+        // Skip if a newer countdown replaced this one in the meantime.
+        if *state.next_pixel.peek() == Some(next) {
+            *state.contingent.write() += 1;
+        }
+    });
 }
 
 impl PixelQueue {

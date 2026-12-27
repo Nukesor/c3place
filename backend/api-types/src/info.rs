@@ -11,4 +11,7 @@ pub struct Limits {
     /// If the client uses an identity, send the current available contingent.
     #[serde(default)]
     pub current_contingent: Option<u64>,
+    /// If the client uses an identity, when the next pixel may be set in milliseconds
+    #[serde(default)]
+    pub next_pixel: Option<u64>,
 }
