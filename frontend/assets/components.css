@@ -3,7 +3,6 @@
 .canvas-input {
     position: fixed;
     inset: 0;
-    cursor: grab;
     /* Disable native touch actions. */
     touch-action: none;
 

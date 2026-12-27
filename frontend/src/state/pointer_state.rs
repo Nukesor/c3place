@@ -15,7 +15,9 @@ const MIN_PINCH_SPREAD: f64 = 1.0;
 impl PointerState {
     pub fn new() -> Self {
         PointerState {
-            painting: Signal::new(PaintState::NotPainting),
+            painting: Signal::new(PaintState::NotPainting {
+                selected_coordinates: None,
+            }),
             gesture: Signal::new(Gesture::default()),
         }
     }
@@ -43,7 +45,9 @@ impl PointerState {
     }
 
     pub fn stop_painting(&mut self) {
-        self.painting.set(PaintState::NotPainting);
+        self.painting.set(PaintState::NotPainting {
+            selected_coordinates: None,
+        });
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -59,7 +63,10 @@ pub struct PointerState {
 
 #[derive(Clone, Copy)]
 pub enum PaintState {
-    NotPainting,
+    NotPainting {
+        /// When users click the canvas, show them the coordinates at that point.
+        selected_coordinates: Option<ClientPoint>,
+    },
     Painting {
         hover_position: Option<ClientPoint>,
         color: Palette,

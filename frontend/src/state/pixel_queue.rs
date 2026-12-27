@@ -153,7 +153,9 @@ async fn set_pixel(
     }
 
     if *state.contingent.peek() == 0 && pointer_state.is_painting() {
-        pointer_state.painting.set(PaintState::NotPainting);
+        pointer_state.painting.set(PaintState::NotPainting {
+            selected_coordinates: None,
+        });
     }
 
     set_next_pixel(state);
