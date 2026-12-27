@@ -7,7 +7,7 @@ use strum::IntoEnumIterator;
 
 use crate::state::{
     pixel_queue::use_pixel_queue,
-    pointer_state::PointerState,
+    pointer_state::{PaintState, PointerState},
     show_floor_plan::ShowFloorPlan,
 };
 
@@ -32,8 +32,18 @@ pub fn PaintControls() -> Element {
             div { class: "flex justify-between w-full gap-2 items-center",
                 p { "{pixel_queue.state.contingent} / {pixel_queue.limits.read().contingent} pixels" }
 
-                if pixel_queue.can_paint() && !pointer.is_painting() {
+                if pixel_queue.can_paint()
+                    && matches!(
+                        *pointer.painting.peek(),
+                        PaintState::NotPainting { selected_coordinates: None }
+                    )
+                {
                     p { "Select a color to paint" }
+                } else if let PaintState::NotPainting { selected_coordinates: Some(coords) } = *pointer
+                    .painting
+                    .peek()
+                {
+                    p { "[x: {coords.x}, y: {coords.y}]" }
                 } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
                     p { "You can paint the next pixel in {next}." }
                 }

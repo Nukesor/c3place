@@ -217,17 +217,30 @@ fn onpointerup(
 
     // If the gesture was a tap and we're in painting mode, set a pixel
     let painting = *pointer.painting.read();
-    if let (true, PaintState::Painting { color, .. }) = (was_tap, painting) {
-        let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
-        pixel_queue.send_set_pixel(canvas_point, color);
+    tracing::debug!("{was_tap:?}");
+    match (was_tap, painting) {
+        (true, PaintState::Painting { color, .. }) => {
+            let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
+            pixel_queue.send_set_pixel(canvas_point, color);
 
-        if let Err(e) = canvas.set_canvas_pixel(e.client_coordinates(), color) {
-            tracing::error!("{e:?}");
-        };
+            if let Err(e) = canvas.set_canvas_pixel(e.client_coordinates(), color) {
+                tracing::error!("{e:?}");
+            };
 
-        if !pixel_queue.can_paint() {
-            pointer.painting.set(PaintState::NotPainting);
+            if !pixel_queue.can_paint() {
+                pointer.painting.set(PaintState::NotPainting {
+                    selected_coordinates: None,
+                });
+            }
         }
+        // Show coordinates
+        (true, PaintState::NotPainting { .. }) => {
+            let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
+            pointer.painting.set(PaintState::NotPainting {
+                selected_coordinates: Some(canvas_point),
+            })
+        }
+        _ => (),
     }
 }
 
