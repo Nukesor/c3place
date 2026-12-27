@@ -58,6 +58,24 @@ pub enum Commands {
         #[arg(required = true)]
         number_ids: Vec<i32>,
     },
+    /// Print the number ids of all identities that own a visible pixel in a rectangle
+    ///
+    /// Only the pixel that was last placed at each position is taken into account.
+    /// The ids are printed to stdout, one per line.
+    IdentitiesInRect {
+        /// X-coordinate of the rectangle's top left corner
+        x: i16,
+        /// Y-coordinate of the rectangle's top left corner
+        y: i16,
+        /// Width of the rectangle in pixels
+        width: u16,
+        /// Height of the rectangle in pixels
+        height: u16,
+
+        /// The floor the rectangle is on
+        #[arg(short, long, default_value_t = 0)]
+        floor: i16,
+    },
     /// Run the database migration
     Migrate {},
     /// Drop the database and create the database.

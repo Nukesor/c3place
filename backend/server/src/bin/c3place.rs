@@ -52,6 +52,27 @@ async fn main() -> Result<()> {
 
             Ok(())
         }
+        Commands::IdentitiesInRect {
+            x,
+            y,
+            width,
+            height,
+            floor,
+        } => {
+            let db = Database::connect(&config.database_url)
+                .await
+                .wrap_err("Failed to connect to database")?;
+            let client = DbClient::from_db(&db).await?;
+
+            let number_ids = client
+                .identities_in_rectangle(floor, x, y, width, height)
+                .await?;
+            for number_id in number_ids {
+                println!("{number_id}");
+            }
+
+            Ok(())
+        }
         Commands::CreateGroup { name } => {
             let db = Database::connect(&config.database_url)
                 .await

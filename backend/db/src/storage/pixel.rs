@@ -41,4 +41,42 @@ impl DbClient {
             .one(&self.tx)
             .await
     }
+
+    /// Get the number ids of all identities that own a currently visible pixel in a rectangle.
+    ///
+    /// Only the pixel that was last placed at each position is taken into account.
+    /// The returned ids are unique and sorted in ascending order.
+    pub async fn identities_in_rectangle(
+        &self,
+        floor: i16,
+        x: i16,
+        y: i16,
+        width: u16,
+        height: u16,
+    ) -> Result<Vec<i32>, DbErr> {
+        // Calculate the exclusive end in i32, as it may exceed the range of the i16 columns.
+        let x_end = i32::from(x) + i32::from(width);
+        let y_end = i32::from(y) + i32::from(height);
+
+        let mut ids: Vec<i32> = pixel::Entity::find()
+            .select_only()
+            .column(pixel::Column::IdentityId)
+            .distinct_on([pixel::Column::X, pixel::Column::Y])
+            .filter(pixel::Column::Floor.eq(floor))
+            .filter(pixel::Column::X.gte(i32::from(x)))
+            .filter(pixel::Column::X.lt(x_end))
+            .filter(pixel::Column::Y.gte(i32::from(y)))
+            .filter(pixel::Column::Y.lt(y_end))
+            .order_by_asc(pixel::Column::X)
+            .order_by_asc(pixel::Column::Y)
+            .order_by_desc(pixel::Column::Id)
+            .into_tuple()
+            .all(&self.tx)
+            .await?;
+
+        ids.sort_unstable();
+        ids.dedup();
+
+        Ok(ids)
+    }
 }

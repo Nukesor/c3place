@@ -101,6 +101,64 @@ mod pixel_info {
     }
 }
 
+mod identities_in_rectangle {
+    use c3place_db::{DbClient, models::pixel};
+    use sea_orm::ActiveValue::Set;
+
+    use super::*;
+
+    fn pixel(floor: i16, x: i16, y: i16, identity_id: i32) -> pixel::ActiveModel {
+        pixel::ActiveModel {
+            floor: Set(floor),
+            x: Set(x),
+            y: Set(y),
+            color: Set(0),
+            identity_id: Set(identity_id),
+            ..Default::default()
+        }
+    }
+
+    /// Test that only the latest painters of the positions inside of the rectangle are returned.
+    #[rstest]
+    #[tokio::test]
+    async fn test_returns_unique_latest_painters(
+        #[future] test_context: TestContext,
+    ) -> Result<()> {
+        let ctx = test_context.await;
+
+        let db = DbClient::from_db(&ctx.db).await?;
+        let mut ids = Vec::new();
+        for _ in 0..5 {
+            let identity = create_identity(&ctx).await?;
+            ids.push(db.get_identity(identity.uuid).await?.number_id);
+        }
+        let [overpainted, inside, edge, outside, other_floor] = ids[..] else {
+            unreachable!()
+        };
+
+        db.insert_pixels(vec![
+            // This identity only owns a pixel that's overpainted later on.
+            pixel(0, 10, 10, overpainted),
+            pixel(0, 10, 10, inside),
+            pixel(0, 11, 12, inside),
+            // The last position that's still part of the rectangle.
+            pixel(0, 14, 13, edge),
+            // The positions right behind and in front of the rectangle's borders.
+            pixel(0, 15, 13, outside),
+            pixel(0, 14, 14, outside),
+            pixel(0, 9, 10, outside),
+            pixel(1, 10, 10, other_floor),
+        ])
+        .await?;
+
+        let mut expected = vec![inside, edge];
+        expected.sort_unstable();
+        assert_eq!(db.identities_in_rectangle(0, 10, 10, 5, 4).await?, expected);
+
+        ctx.cleanup().await
+    }
+}
+
 mod spam_prevention {
     use super::*;
 
