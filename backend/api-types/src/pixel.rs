@@ -146,6 +146,15 @@ pub enum PixelFollowResponse {
     },
 }
 
+/// Information about the pixel at a specific position of a floor.
+#[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PixelInfo {
+    /// The number id of the identity that placed the pixel.
+    /// `None` if nobody painted this position yet.
+    pub number_id: Option<i32>,
+}
+
 /// The representation of a single pixel that's not bound to a specific floor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Pixel {

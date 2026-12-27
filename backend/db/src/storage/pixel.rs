@@ -25,4 +25,20 @@ impl DbClient {
             .all(&self.tx)
             .await
     }
+
+    /// Get the pixel that was last placed at the given position.
+    pub async fn latest_pixel_at(
+        &self,
+        floor: i16,
+        x: i16,
+        y: i16,
+    ) -> Result<Option<pixel::Model>, DbErr> {
+        pixel::Entity::find()
+            .filter(pixel::Entity::COLUMN.floor.eq(floor))
+            .filter(pixel::Entity::COLUMN.x.eq(x))
+            .filter(pixel::Entity::COLUMN.y.eq(y))
+            .order_by_id_desc()
+            .one(&self.tx)
+            .await
+    }
 }

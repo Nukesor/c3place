@@ -5,10 +5,13 @@ use dioxus::prelude::*;
 use gloo_timers::future::sleep;
 use strum::IntoEnumIterator;
 
-use crate::state::{
-    pixel_queue::use_pixel_queue,
-    pointer_state::{PaintState, PointerState},
-    show_floor_plan::ShowFloorPlan,
+use crate::{
+    logic::api_client::api_call,
+    state::{
+        pixel_queue::use_pixel_queue,
+        pointer_state::{PaintState, PointerState},
+        show_floor_plan::ShowFloorPlan,
+    },
 };
 
 #[component]
@@ -27,6 +30,20 @@ pub fn PaintControls() -> Element {
         }
     });
 
+    // The selected coordinates along with the number id of the identity that painted them.
+    let painter = use_resource(move || async move {
+        let PaintState::NotPainting {
+            selected_coordinates: Some(coords),
+        } = *pointer.painting.read()
+        else {
+            return None;
+        };
+        let (x, y) = (coords.x as i16, coords.y as i16);
+        let info = api_call(|c| async move { c.pixel_info(0, x, y).await }).await;
+
+        Some((coords, info.ok()?.number_id?))
+    });
+
     rsx! {
         div { class: "paint-controls flex panel items-center flex-col gap-2",
             div { class: "flex justify-between w-full gap-2 items-center",
@@ -43,7 +60,13 @@ pub fn PaintControls() -> Element {
                     .painting
                     .peek()
                 {
-                    p { "[x: {coords.x}, y: {coords.y}]" }
+                    p {
+                        "[x: {coords.x}, y: {coords.y}]"
+                        // Skip the painter of a previous selection while the new one is loading.
+                        if let Some(Some((painted, number_id))) = painter() && painted == coords {
+                            " by #{number_id}"
+                        }
+                    }
                 } else if let Some(next) = countdown() && !pixel_queue.can_paint() {
                     p { "You can paint the next pixel in {next}." }
                 }

@@ -46,6 +46,61 @@ mod pixel_updates {
     }
 }
 
+mod pixel_info {
+    use super::*;
+
+    /// Set a pixel and wait until it has been persisted and pushed to the update socket.
+    async fn set_pixel_and_wait(ctx: &TestContext, identity: &TestIdentity) -> Result<()> {
+        let mut update_socket = ctx.client.connect_pixel_update_socket(0).await?;
+        timeout(Duration::from_secs(5), update_socket.initial_image())
+            .await
+            .wrap_err("Timed out while waiting for the initial image")??;
+
+        let mut pixel_socket = identity.client.connect_pixel_socket().await?;
+        pixel_socket.set_pixel(0, 3, 7, Palette::Red).await?;
+
+        timeout(Duration::from_secs(5), update_socket.next_update())
+            .await
+            .wrap_err("Timed out while waiting for the pixel update")??;
+
+        Ok(())
+    }
+
+    /// Test that the pixel info always points to the identity that painted a position last.
+    #[rstest]
+    #[tokio::test]
+    async fn test_pixel_info_returns_latest_painter(
+        #[future] test_context: TestContext,
+    ) -> Result<()> {
+        let ctx = test_context.await;
+
+        let first_identity = create_identity(&ctx).await?;
+        let second_identity = create_identity(&ctx).await?;
+
+        // Nobody painted the pixel yet.
+        let info = ctx.client.pixel_info(0, 3, 7).await?;
+        assert_eq!(info.number_id, None);
+
+        set_pixel_and_wait(&ctx, &first_identity).await?;
+        let first_painter = ctx.client.pixel_info(0, 3, 7).await?.number_id;
+        assert!(
+            first_painter.is_some(),
+            "Expected the pixel to have a painter"
+        );
+
+        // Overpainting the pixel changes the painter.
+        set_pixel_and_wait(&ctx, &second_identity).await?;
+        let second_painter = ctx.client.pixel_info(0, 3, 7).await?.number_id;
+        assert!(
+            second_painter.is_some(),
+            "Expected the pixel to have a painter"
+        );
+        assert_ne!(first_painter, second_painter);
+
+        ctx.cleanup().await
+    }
+}
+
 mod spam_prevention {
     use super::*;
 

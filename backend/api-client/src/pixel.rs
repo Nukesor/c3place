@@ -1,6 +1,13 @@
 use std::error::Error;
 
-use api_types::{Palette, Pixel, PixelFollowResponse, SetPixelRequest, SetPixelResponse};
+use api_types::{
+    Palette,
+    Pixel,
+    PixelFollowResponse,
+    PixelInfo,
+    SetPixelRequest,
+    SetPixelResponse,
+};
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{Message, Upgrade, WebSocket};
@@ -26,6 +33,12 @@ pub struct PixelSocket {
 }
 
 impl ApiClient {
+    /// Get information about the pixel at the given position.
+    pub async fn pixel_info(&self, floor: i16, x: i16, y: i16) -> ApiResult<PixelInfo> {
+        self.execute_json(self.get(&format!("/api/floor/{floor}/pixel/{x}/{y}")))
+            .await
+    }
+
     /// Open the websocket connection for setting pixels.
     ///
     /// The identity of the client is used for the whole lifetime of the connection.
