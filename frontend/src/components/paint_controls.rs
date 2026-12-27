@@ -7,7 +7,7 @@ use strum::IntoEnumIterator;
 
 use crate::state::{
     pixel_queue::use_pixel_queue,
-    pointer_state::{PaintState, PointerState},
+    pointer_state::PointerState,
     show_floor_plan::ShowFloorPlan,
 };
 
@@ -66,12 +66,7 @@ pub fn PaintControls() -> Element {
                 {Palette::iter().map(|color| rsx! {
                     button {
                         onclick: move |_| {
-                            pointer
-                                .painting
-                                .set(PaintState::Painting {
-                                    hover_position: None,
-                                    color,
-                                });
+                            pointer.start_painting(&pixel_queue, color);
                         },
                         style: "background-color: {color.as_web_hex_string()};",
                         class:
