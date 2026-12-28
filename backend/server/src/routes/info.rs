@@ -1,5 +1,5 @@
-use api_types::Limits;
-use c3place_db::models;
+use api_types::{Limits, Stats};
+use c3place_db::{DbClient, models};
 use shared::config::RateLimitConfig;
 
 use crate::{extractors::IDENTITY_COOKIE, route_prelude::*, state::RateLimitCache};
@@ -53,4 +53,27 @@ pub async fn serve_rate_limits(
     };
 
     Ok((header, Json(limits)))
+}
+
+/// Show some global stats
+#[utoipa::path(
+    get,
+    path = "/api/info/stats",
+    tag = "meta",
+    responses(
+        (status = 200, description = "Success", body = Stats),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn serve_stats(db: DbClient) -> Result<Json<Stats>, ApiError> {
+    let (users, users_in_last_hour, pixels, pixel_rate) = db.get_stats().await?;
+
+    let stats = Stats {
+        users,
+        users_in_last_hour,
+        pixels,
+        pixel_rate,
+    };
+
+    Ok(Json(stats))
 }

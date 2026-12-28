@@ -15,3 +15,17 @@ pub struct Limits {
     #[serde(default)]
     pub next_pixel: Option<u64>,
 }
+
+/// Global stats
+#[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Stats {
+    /// Total registered identities
+    pub users: u64,
+    /// Users registered in last hour
+    pub users_in_last_hour: u64,
+    /// Total amount of pixels.
+    pub pixels: u64,
+    /// Pixels in last 5 minutes
+    pub pixel_rate: u64,
+}

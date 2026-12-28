@@ -62,6 +62,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/floor/{floor}", get(serve_floor))
         .route("/api/floor/{floor}/pixel/{x}/{y}", get(pixel_info))
         .route("/api/info/limits", get(serve_rate_limits))
+        .route("/api/info/stats", get(serve_stats))
         .route("/api/pixel/send", any(pixel_setting_ws_handler))
         .route("/api/update/floor/{floor}", any(pixel_update_ws_handler))
         .merge(SwaggerUi::new("/swagger-ui").url("/api-doc/openapi.json", ApiDoc::openapi()))

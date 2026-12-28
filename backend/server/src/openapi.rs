@@ -9,6 +9,7 @@ use api_types::{
     RegisterIdentity,
     SetPixelRequest,
     SetPixelResponse,
+    Stats,
     UpdateGroupProfile,
 };
 use color_eyre::eyre::Context;
@@ -31,6 +32,7 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
         pixel_update_ws_handler,
         register_identity,
         serve_floor,
+        serve_stats,
     ),
     components(
         schemas(
@@ -43,6 +45,7 @@ use crate::{api::ErrorResponse, cli::OutputFormat, routes::*};
             RegisterIdentity,
             SetPixelRequest,
             SetPixelResponse,
+            Stats,
             UpdateGroupProfile,
         )
     ),
