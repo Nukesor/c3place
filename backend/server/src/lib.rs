@@ -1,12 +1,22 @@
 use std::net::SocketAddr;
 
 use api_types::Pixel;
-use c3place_db::connect_and_migrate;
+use c3place_db::{DbClient, connect_and_migrate};
 use color_eyre::Result;
-use shared::{config::Config, eyre_prelude::*, identity::read_verifying_key, log_prelude::*};
-use tokio::sync::{broadcast, mpsc};
+use sea_orm::TransactionTrait;
+use shared::{
+    config::{CanvasConfig, Config},
+    eyre_prelude::*,
+    identity::read_verifying_key,
+    log_prelude::*,
+};
+use tokio::{
+    sync::{broadcast, mpsc},
+    time::Instant,
+};
 
 use crate::{
+    routes::RateLimitEntry,
     state::{AppState, PixelSenders, RenderedImages},
     workers::render::Renderer,
 };
@@ -48,6 +58,8 @@ pub async fn serve(host: Option<String>, port: Option<u16>, config: Config) -> R
     } = init_channels(config.canvas.floor_count);
 
     let app_state = init_app_state(&config, render_senders, update_senders).await?;
+
+    restore_rate_limit_cache(&app_state, &config.canvas).await?;
 
     // Start the workers
     init_workers(&config, &app_state, render_receivers)
@@ -195,6 +207,28 @@ pub async fn init_workers(
 
         // Start the worker.
         tokio::spawn(async move { render_worker.run().await });
+    }
+
+    Ok(())
+}
+
+/// Restore the rate limiting to at least some degree.
+///
+/// It's a rough estimation and clients will be loose a bit of time, but it's better than nothing.
+async fn restore_rate_limit_cache(app_state: &AppState, config: &CanvasConfig) -> Result<()> {
+    let tx = app_state.db.begin().await?;
+    let db = DbClient { tx };
+
+    for floor in 0..config.floor_count {
+        let identities = db.pixel_identities_in_last_minutes(floor as i16).await?;
+
+        for identity in identities {
+            let limit = RateLimitEntry {
+                contingent_timer: Instant::now(),
+                requests_since_last_pixel: 0,
+            };
+            app_state.rate_limits.insert(identity.id, limit).await;
+        }
     }
 
     Ok(())

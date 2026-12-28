@@ -1,4 +1,9 @@
-use crate::{models::pixel, storage_prelude::*};
+use chrono::{TimeDelta, Utc};
+
+use crate::{
+    models::{identity, pixel},
+    storage_prelude::*,
+};
 
 impl DbClient {
     /// Insert a batch of pixels.
@@ -78,5 +83,26 @@ impl DbClient {
         ids.dedup();
 
         Ok(ids)
+    }
+
+    /// Get all identities that set pixel in the last few minutes.
+    ///
+    /// We need this to restore the caching state when restarting the server.
+    pub async fn pixel_identities_in_last_minutes(
+        &self,
+        floor: i16,
+    ) -> Result<Vec<identity::Model>, DbErr> {
+        let recent_identity_ids = pixel::Entity::find()
+            .select_only()
+            .column(pixel::Column::IdentityId)
+            .filter(pixel::Column::CreatedAt.gt(Utc::now() - TimeDelta::try_minutes(2).unwrap()))
+            .filter(pixel::Column::Floor.eq(floor))
+            .into_query();
+
+        identity::Entity::find()
+            .filter(identity::Column::NumberId.in_subquery(recent_identity_ids))
+            .order_by_asc(identity::Column::NumberId)
+            .all(&self.tx)
+            .await
     }
 }
