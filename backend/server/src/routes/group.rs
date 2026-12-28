@@ -9,7 +9,7 @@ use sea_orm::{
     IntoActiveModel,
 };
 
-use crate::{log_prelude::*, route_prelude::*};
+use crate::{log_prelude::*, route_prelude::*, state::IdentityCache};
 
 /// Create a new group
 ///
@@ -30,6 +30,7 @@ use crate::{log_prelude::*, route_prelude::*};
 pub async fn group_create(
     db: DbClient,
     identity: models::identity::Model,
+    identity_cache: IdentityCache,
     Json(payload): Json<CreateGroup>,
 ) -> Result<(StatusCode, Json<Group>), ApiError> {
     if identity.group_id.is_some() {
@@ -59,11 +60,14 @@ pub async fn group_create(
     })?;
 
     // Associated the identity with the newly created id.
-    let mut identity = identity.into_active_model();
-    identity.group_id = Set(Some(inserted_group.id));
-    db.update_identity(identity).await?;
+    let mut active_identity = identity.into_active_model();
+    active_identity.group_id = Set(Some(inserted_group.id));
+    let identity = db.update_identity(active_identity).await?;
 
     db.commit().await?;
+
+    // Replace the cached identity, as it still has the old group membership.
+    identity_cache.insert(identity.id, identity).await;
 
     info!("Created new group: {:?}", inserted_group.name);
     Ok((StatusCode::CREATED, Json(inserted_group.into())))
@@ -146,7 +150,11 @@ pub async fn group_current(
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
-pub async fn group_leave(db: DbClient, identity: models::identity::Model) -> Result<(), ApiError> {
+pub async fn group_leave(
+    db: DbClient,
+    identity: models::identity::Model,
+    identity_cache: IdentityCache,
+) -> Result<(), ApiError> {
     if identity.group_id.is_none() {
         return Err(ApiError::BadRequest {
             message: "Identity is not part of a group".into(),
@@ -154,10 +162,13 @@ pub async fn group_leave(db: DbClient, identity: models::identity::Model) -> Res
     }
 
     // Remove the group association for this identity.
-    let mut identity = identity.into_active_model();
-    identity.group_id = Set(None);
-    db.update_identity(identity).await?;
+    let mut active_identity = identity.into_active_model();
+    active_identity.group_id = Set(None);
+    let identity = db.update_identity(active_identity).await?;
     db.commit().await?;
+
+    // Replace the cached identity, as it still has the old group membership.
+    identity_cache.insert(identity.id, identity).await;
 
     Ok(())
 }

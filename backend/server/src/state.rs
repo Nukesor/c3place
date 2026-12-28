@@ -9,6 +9,7 @@ use std::{
 use api_types::{Palette, Pixel};
 use arc_swap::ArcSwap;
 use axum::body::Bytes;
+use c3place_db::models;
 use moka::future::Cache;
 use sea_orm::DatabaseConnection;
 use shared::{
@@ -26,6 +27,9 @@ use crate::routes::RateLimitEntry;
 ///
 /// Maps the id of an identity to its rate limit state.
 pub type RateLimitCache = Cache<Uuid, RateLimitEntry>;
+
+/// Registered identity cache for fast route lookup.
+pub type IdentityCache = Cache<Uuid, models::identity::Model>;
 
 /// Shared application state stored on the Axum router.
 #[derive(Clone, Debug)]
@@ -45,6 +49,9 @@ pub struct AppState {
 
     /// The per identity rate limit cache for pixel setting.
     pub rate_limits: RateLimitCache,
+
+    /// A identity lookup cache.
+    pub identity_cache: IdentityCache,
 }
 
 impl AppState {
@@ -68,6 +75,11 @@ impl AppState {
                 .time_to_live(Duration::from_mins(30))
                 // Drop the entry after X minutes of last write **or** read.
                 .time_to_idle(Duration::from_mins(30))
+                .build(),
+            // Let the identity cache live a bit longer.
+            identity_cache: Cache::builder()
+                .time_to_live(Duration::from_mins(60))
+                .time_to_idle(Duration::from_mins(60))
                 .build(),
         }
     }

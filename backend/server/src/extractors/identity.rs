@@ -9,7 +9,10 @@ use sea_orm::TransactionTrait;
 use shared::identity::VerifyingKey;
 use uuid::Uuid;
 
-use crate::{route_prelude::ApiError, state::AppState};
+use crate::{
+    route_prelude::ApiError,
+    state::{AppState, IdentityCache},
+};
 
 /// Extractor for getting the global [`VerifyingKey`] in a request
 impl FromRequestParts<AppState> for VerifyingKey {
@@ -20,6 +23,18 @@ impl FromRequestParts<AppState> for VerifyingKey {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         Ok(state.verifier)
+    }
+}
+
+/// Extractor for getting the identity cache
+impl FromRequestParts<AppState> for IdentityCache {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        _parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(state.identity_cache.clone())
     }
 }
 
@@ -52,6 +67,18 @@ impl FromRequestParts<AppState> for models::identity::Model {
             });
         };
 
+        // Handle cached identities early on.
+        if let Some(identity) = state.identity_cache.get(&identity_id).await {
+            if identity.banned {
+                return Err(ApiError::Unauthorized {
+                    message: "Identity is banned".to_string(),
+                    redirect_url: Some("/".to_string()),
+                });
+            }
+
+            return Ok(identity);
+        }
+
         // Make sure the identity is registered.
         let tx = state.db.begin().await.map_err(|_| ApiError::Unauthorized {
             message: "Failed to begin database transaction".to_string(),
@@ -67,6 +94,13 @@ impl FromRequestParts<AppState> for models::identity::Model {
                 message: "Identity is not registered".to_string(),
                 redirect_url: Some("/".to_string()),
             })?;
+
+        // Cache the identity for the next time around
+        state
+            .identity_cache
+            .insert(identity_id, identity.clone())
+            .await;
+
         reject_banned(&identity)?;
 
         Ok(identity)
@@ -91,6 +125,18 @@ impl FromRequestParts<AppState> for Option<models::identity::Model> {
             return Ok(None);
         };
 
+        // Handle cached identities early on.
+        if let Some(identity) = state.identity_cache.get(&identity_id).await {
+            if identity.banned {
+                return Err(ApiError::Unauthorized {
+                    message: "Identity is banned".to_string(),
+                    redirect_url: Some("/".to_string()),
+                });
+            }
+
+            return Ok(Some(identity));
+        }
+
         // Make sure the identity is registered.
         let tx = state.db.begin().await.map_err(|_| ApiError::Unauthorized {
             message: "Failed to begin database transaction".to_string(),
@@ -106,6 +152,13 @@ impl FromRequestParts<AppState> for Option<models::identity::Model> {
                 message: "Identity is not registered".to_string(),
                 redirect_url: Some("/".to_string()),
             })?;
+
+        // Cache the identity for the next time around
+        state
+            .identity_cache
+            .insert(identity_id, identity.clone())
+            .await;
+
         reject_banned(&identity)?;
 
         Ok(Some(identity))
