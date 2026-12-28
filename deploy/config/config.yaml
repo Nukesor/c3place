@@ -13,7 +13,7 @@ canvas:
   method: 4
 rate_limit:
   seconds_per_pixel: 20
-  contingent: 10
+  contingent: 20
   requests_per_interval: 10
   timeout_seconds: 10
 verifying_key: /etc/c3place/signing_key.pub
