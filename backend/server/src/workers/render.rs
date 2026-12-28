@@ -7,7 +7,7 @@ use shared::{Config, config::CanvasConfig, eyre_prelude::*, log_prelude::*};
 use tokio::{
     fs,
     sync::{broadcast, mpsc::Receiver},
-    time::{Instant, sleep_until, timeout_at},
+    time::{Instant, sleep, sleep_until, timeout_at},
 };
 
 use crate::{image::Canvas, state::RenderedImages};
@@ -71,10 +71,11 @@ impl Renderer {
         let Err(error) = self.run_internal().await;
 
         error!(
-            "Got critical error in canvas render worker {}. Killing server:\n{error}",
+            "Got critical error in canvas render worker {}. Killing server:\n{error:?}",
             self.floor
         );
-        panic!("Critical error, shutting down server.")
+        // Kill the whole process, as nothing works without the renderer
+        std::process::exit(1);
     }
 
     pub async fn run_internal(&mut self) -> Result<!> {
@@ -236,6 +237,33 @@ impl Renderer {
             return Ok(());
         }
 
+        // Retry inserts a few times in case we're connection starved.
+        let mut attempt = 1;
+        let attempts = 3;
+        let last_pixel_id = loop {
+            match self.insert_pixels(pixels.clone()).await {
+                Ok(last_pixel_id) => break last_pixel_id,
+                Err(error) if attempt < attempts => {
+                    warn!(
+                        "Attempt {attempt}/{attempts} to persist pixels of floor {} failed, retrying:\n{error:?}",
+                        self.floor
+                    );
+                    attempt += 1;
+                    sleep(Duration::from_millis(500)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        };
+
+        if last_pixel_id.is_some() {
+            self.last_pixel_id = last_pixel_id;
+        }
+
+        Ok(())
+    }
+
+    /// Insert the pixels in a single transaction and return the id of the last inserted pixel.
+    async fn insert_pixels(&self, pixels: Vec<pixel::ActiveModel>) -> Result<Option<i32>> {
         let db = DbClient::from_db(&self.db)
             .await
             .wrap_err("Failed to start transaction for pixel insert")?;
@@ -247,11 +275,7 @@ impl Renderer {
             .await
             .wrap_err("Failed to commit pixel insert")?;
 
-        if last_pixel_id.is_some() {
-            self.last_pixel_id = last_pixel_id;
-        }
-
-        Ok(())
+        Ok(last_pixel_id)
     }
 
     /// Rendering logic.
@@ -264,6 +288,32 @@ impl Renderer {
             "Failed to render image. This should always work and we consider this critical.",
         )?;
 
+        // Retry inserts a few times in case we're connection starved.
+        let mut attempt = 1;
+        let attempts = 3;
+        let render_id = loop {
+            match self.store_render(last_pixel_id, &image_bytes).await {
+                Ok(render_id) => break render_id,
+                Err(error) if attempt < attempts => {
+                    warn!(
+                        "Attempt {attempt}/{attempts} to store the render of floor {} failed, retrying:\n{error:?}",
+                        self.floor
+                    );
+                    attempt += 1;
+                    sleep(Duration::from_millis(500)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        };
+
+        self.rendered_images
+            .set_floor_image(self.floor, render_id, Bytes::from(image_bytes))?;
+
+        Ok(())
+    }
+
+    /// Record a render in the database, write its image to disk and return the id of the render.
+    async fn store_render(&mut self, last_pixel_id: i32, image_bytes: &[u8]) -> Result<i32> {
         let db = DbClient::from_db(&self.db)
             .await
             .wrap_err("Failed to start transaction for rendered image entry")?;
@@ -279,7 +329,7 @@ impl Renderer {
         // Write the image to disk.
         // We can safely unwrap here, as the location was set when the worker was started.
         let path = self.config.image_location(self.floor, render_id).unwrap();
-        fs::write(path, &image_bytes)
+        fs::write(path, image_bytes)
             .await
             .wrap_err("Failed to write rendered image to disk.")?;
 
@@ -287,9 +337,6 @@ impl Renderer {
             .await
             .wrap_err("Failed to commit rendered image entry")?;
 
-        self.rendered_images
-            .set_floor_image(self.floor, render_id, Bytes::from(image_bytes))?;
-
-        Ok(())
+        Ok(render_id)
     }
 }
