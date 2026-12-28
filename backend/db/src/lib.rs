@@ -25,6 +25,8 @@ pub(crate) mod storage_prelude {
     pub use crate::client::DbClient;
 }
 
+use std::time::Duration;
+
 use color_eyre::eyre::{ContextCompat, Result, WrapErr};
 pub use sea_orm::{
     ActiveValue,
@@ -38,11 +40,21 @@ use sea_orm_migration::MigratorTrait;
 
 use crate::migrations::Migrator;
 
+/// The maximum number of connections in the server's database pool.
+const MAX_CONNECTIONS: u32 = 800;
+
+/// How long a caller waits for a free connection before the acquire fails.
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Create the database at the given URL if it doesn't exist,
 /// run any migrations that have not run yet, and return a connection to the
 /// database.
 pub async fn connect_and_migrate(db_url: &str) -> Result<DatabaseConnection> {
-    let db = Database::connect(db_url).await?;
+    let mut options = ConnectOptions::new(db_url);
+    options
+        .max_connections(MAX_CONNECTIONS)
+        .acquire_timeout(ACQUIRE_TIMEOUT);
+    let db = Database::connect(options).await?;
 
     // Migrate
     let tx = db.begin().await?;
