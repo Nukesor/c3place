@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::{TypedHeader, headers};
-use c3place_db::DbClient;
+use c3place_db::{DatabaseConnection, DbClient};
 use color_eyre::eyre::Context;
 use futures::FutureExt;
 use shared::log_prelude::*;
@@ -91,7 +91,7 @@ pub async fn pixel_update_ws_handler(
     senders: PixelSenders,
     images: RenderedImages,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    db: DbClient,
+    State(state): State<AppState>,
 ) -> Response {
     let user_agent = if let Some(TypedHeader(user_agent)) = user_agent {
         user_agent.to_string()
@@ -122,14 +122,18 @@ pub async fn pixel_update_ws_handler(
                 update_receiver,
             },
             images,
-            db,
+            state.db,
         )
     })
     .into_response()
 }
 
 /// Actual websocket statemachine handling to send pixel updates.
-async fn handle_pixel_updates(mut ctx: WebSocketContext, images: RenderedImages, db: DbClient) {
+async fn handle_pixel_updates(
+    mut ctx: WebSocketContext,
+    images: RenderedImages,
+    db: DatabaseConnection,
+) {
     let addr = ctx.addr;
 
     // Send the full last rendered image and all pixels since then.
@@ -293,7 +297,7 @@ async fn process_message(message: Message, ctx: &mut WebSocketContext) -> Contro
 async fn initial_sync(
     ctx: &mut WebSocketContext,
     images: RenderedImages,
-    db: DbClient,
+    db: DatabaseConnection,
 ) -> color_eyre::Result<()> {
     let rendered_image = images.get_floor_image(ctx.floor).unwrap();
     let render_id = rendered_image.render_id;
@@ -302,6 +306,11 @@ async fn initial_sync(
         .send(Message::Binary(rendered_image.image))
         .await
         .wrap_err("Failed to send image")?;
+
+    // Start thedatabase connection after sending the image to minimize the.
+    let db = DbClient::from_db(&db)
+        .await
+        .wrap_err("Failed to start transaction for initial sync")?;
 
     // A render id of 0 indicates that this floor hasn't been rendered yet.
     // This is only an issue in debug, but in this case, just send all pixels of the floor.
@@ -314,6 +323,9 @@ async fn initial_sync(
     let pixels = db
         .pixels_for_floor_after(last_pixel_id, ctx.floor as i16)
         .await?;
+
+    // Release the db connection again.
+    drop(db);
 
     if pixels.is_empty() {
         return Ok(());
