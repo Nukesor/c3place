@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use crate::{
     components::{paint_controls::PaintControls, painted_canvas::PaintedCanvas},
     pages::about::About,
-    state::{auth_state::AuthState, show_floor_plan::ShowFloorPlan},
+    state::{auth_state::AuthState, controls::ControlState},
 };
 
 /// Landing page
@@ -11,7 +11,9 @@ use crate::{
 pub fn Home() -> Element {
     let auth = use_context::<AuthState>();
 
-    use_context_provider(|| ShowFloorPlan(Signal::new(true)));
+    use_context_provider(|| ControlState {
+        show_floor_plan: Signal::new(true),
+    });
 
     let mut show_about_modal = use_signal(move || *auth.newly_logged_in.peek());
 

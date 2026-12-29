@@ -8,9 +8,9 @@ use strum::IntoEnumIterator;
 use crate::{
     logic::api_client::api_call,
     state::{
+        controls::ControlState,
         pixel_queue::use_pixel_queue,
         pointer_state::{PaintState, PointerState},
-        show_floor_plan::ShowFloorPlan,
     },
 };
 
@@ -21,7 +21,7 @@ pub fn PaintControls() -> Element {
 
     let mut countdown: Signal<Option<String>> = use_signal(|| None);
 
-    let mut show_floor_plan = use_context::<ShowFloorPlan>();
+    let mut show_floor_plan = use_context::<ControlState>();
 
     use_future(move || async move {
         loop {
@@ -85,8 +85,8 @@ pub fn PaintControls() -> Element {
                     }
                 }
 
-                button { onclick: move |_| show_floor_plan.0.toggle(),
-                    if show_floor_plan.0() {
+                button { onclick: move |_| show_floor_plan.show_floor_plan.toggle(),
+                    if *show_floor_plan.show_floor_plan.read() {
                         "Hide map"
                     } else {
                         "Show map"
