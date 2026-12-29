@@ -7,7 +7,7 @@ use color_eyre::{
     eyre::{Context, OptionExt},
 };
 use rstest::*;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::common::prelude::*;
 
@@ -44,20 +44,60 @@ mod pixel_updates {
 
         ctx.cleanup().await
     }
-}
 
-mod pixel_info {
-    use super::*;
+    /// Test that setting a pixel on a place where the same color is already set, doesn't use up
+    /// contingent.
+    #[rstest]
+    #[tokio::test]
+    async fn test_duplicate_pixel_keeps_contingent(
+        #[future] test_context: TestContext,
+    ) -> Result<()> {
+        let ctx = test_context.await;
 
-    /// Set a pixel and wait until it has been persisted and pushed to the update socket.
-    async fn set_pixel_and_wait(ctx: &TestContext, identity: &TestIdentity) -> Result<()> {
+        let identity = create_identity(&ctx).await?;
+
         let mut update_socket = ctx.client.connect_pixel_update_socket(0).await?;
         timeout(Duration::from_secs(5), update_socket.initial_image())
             .await
             .wrap_err("Timed out while waiting for the initial image")??;
 
         let mut pixel_socket = identity.client.connect_pixel_socket().await?;
-        pixel_socket.set_pixel(0, 3, 7, Palette::Red).await?;
+        let mut contingents = Vec::new();
+        for _ in 0..2 {
+            pixel_socket.set_pixel(0, 3, 7, Palette::Red).await?;
+            let response = timeout(Duration::from_secs(5), pixel_socket.next_response())
+                .await
+                .wrap_err("Timed out while waiting for the pixel response")??;
+            let Some(SetPixelResponse::Success { contingent, .. }) = response else {
+                panic!("Expected the pixel to be set, got {response:?}");
+            };
+            contingents.push(contingent);
+
+            // Give the renderer some time to set the pixel.
+            sleep(Duration::from_millis(200)).await;
+        }
+        assert_eq!(contingents[0], contingents[1]);
+
+        ctx.cleanup().await
+    }
+}
+
+mod pixel_info {
+    use super::*;
+
+    /// Set a pixel and wait until it has been persisted and pushed to the update socket.
+    async fn set_pixel_and_wait(
+        ctx: &TestContext,
+        identity: &TestIdentity,
+        color: Palette,
+    ) -> Result<()> {
+        let mut update_socket = ctx.client.connect_pixel_update_socket(0).await?;
+        timeout(Duration::from_secs(5), update_socket.initial_image())
+            .await
+            .wrap_err("Timed out while waiting for the initial image")??;
+
+        let mut pixel_socket = identity.client.connect_pixel_socket().await?;
+        pixel_socket.set_pixel(0, 3, 7, color).await?;
 
         timeout(Duration::from_secs(5), update_socket.next_update())
             .await
@@ -81,7 +121,7 @@ mod pixel_info {
         let info = ctx.client.pixel_info(0, 3, 7).await?;
         assert_eq!(info.number_id, None);
 
-        set_pixel_and_wait(&ctx, &first_identity).await?;
+        set_pixel_and_wait(&ctx, &first_identity, Palette::Red).await?;
         let first_painter = ctx.client.pixel_info(0, 3, 7).await?.number_id;
         assert!(
             first_painter.is_some(),
@@ -89,7 +129,7 @@ mod pixel_info {
         );
 
         // Overpainting the pixel changes the painter.
-        set_pixel_and_wait(&ctx, &second_identity).await?;
+        set_pixel_and_wait(&ctx, &second_identity, Palette::Blue).await?;
         let second_painter = ctx.client.pixel_info(0, 3, 7).await?.number_id;
         assert!(
             second_painter.is_some(),
@@ -163,8 +203,8 @@ mod spam_prevention {
     use super::*;
 
     /// Send a pixel request and wait for the response of the server.
-    async fn request_pixel(socket: &mut PixelSocket) -> Result<SetPixelResponse> {
-        socket.set_pixel(0, 3, 7, Palette::Red).await?;
+    async fn request_pixel(socket: &mut PixelSocket, x: u16) -> Result<SetPixelResponse> {
+        socket.set_pixel(0, x, 7, Palette::Red).await?;
 
         timeout(Duration::from_secs(5), socket.next_response())
             .await
@@ -185,8 +225,8 @@ mod spam_prevention {
         let mut socket = identity.client.connect_pixel_socket().await?;
 
         // Use up the available contingent.
-        for _ in 0..limit.contingent {
-            let response = request_pixel(&mut socket).await?;
+        for x in 0..limit.contingent {
+            let response = request_pixel(&mut socket, x as u16).await?;
             assert!(
                 matches!(response, SetPixelResponse::Success { .. }),
                 "Expected the pixel to be set, got {response:?}"
@@ -195,7 +235,7 @@ mod spam_prevention {
 
         // Requests without contingent should be tolerated up to the threshold.
         for _ in 0..limit.requests_per_interval {
-            let response = request_pixel(&mut socket).await?;
+            let response = request_pixel(&mut socket, 0).await?;
             assert!(
                 matches!(response, SetPixelResponse::TooEarly(_)),
                 "Expected a too early response, got {response:?}"
@@ -203,11 +243,13 @@ mod spam_prevention {
         }
 
         // Every further request results in an accumulating timeout.
-        let SetPixelResponse::TooManyRequests(first_timeout) = request_pixel(&mut socket).await?
+        let SetPixelResponse::TooManyRequests(first_timeout) =
+            request_pixel(&mut socket, 0).await?
         else {
             panic!("Expected a timeout for the first request above the threshold");
         };
-        let SetPixelResponse::TooManyRequests(second_timeout) = request_pixel(&mut socket).await?
+        let SetPixelResponse::TooManyRequests(second_timeout) =
+            request_pixel(&mut socket, 0).await?
         else {
             panic!("Expected a timeout for the second request above the threshold");
         };
