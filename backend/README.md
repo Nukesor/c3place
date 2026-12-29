@@ -51,3 +51,12 @@ rustup toolchain install nightly
 just reset-db
 # serve the API on port 3000
 ```
+
+## Kiosk Mode
+
+Open firefox in kiosk mode to disable tab switching etc, using a dedicated profile:
+
+```sh
+mkdir $profile_dir
+firefox --profile $profile_dir --kiosk https://c3place.de
+```
