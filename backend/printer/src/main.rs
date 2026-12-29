@@ -167,6 +167,8 @@ pub fn main() -> Result<()> {
 
         if !no_print {
             print_bon(&config.printer, &url).wrap_err("Failed printing")?;
+        } else {
+            println!("{url}");
         }
 
         sleep(Duration::from_secs(config.printer.timeout));
