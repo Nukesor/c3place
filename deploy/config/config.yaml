@@ -12,7 +12,7 @@ canvas:
   quality: 90.0
   method: 4
 rate_limit:
-  seconds_per_pixel: 5
+  seconds_per_pixel: 2
   contingent: 20
   requests_per_interval: 10
   timeout_seconds: 10
