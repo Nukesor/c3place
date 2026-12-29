@@ -13,6 +13,7 @@ echo "Uploading configuration to server..."
 rsync -az --delete \
     --exclude=/bootstrap.sh \
     --exclude=/deploy.sh \
+    --exclude=/diff-configs.sh \
     --exclude=/sync.sh \
     --exclude=/sync-config.sh \
     "$deploy_dir/" "$remote:deploy/"
