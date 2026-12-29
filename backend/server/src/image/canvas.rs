@@ -25,6 +25,7 @@ use shared::eyre_prelude::*;
 ///
 /// `libwebp-sys` expects us to pass an array of `u32` ARGB, so we just use that for simplicity
 /// sake.
+#[derive(Clone, Debug)]
 pub struct Canvas {
     /// The pixels of this canvas.
     pixels: Box<[u32]>,
@@ -85,6 +86,14 @@ impl Canvas {
         self.pixels[y_pos * self.width + x_pos] = pixel | 0xFF00_0000;
 
         Ok(())
+    }
+
+    pub fn get_pixel(&self, x_pos: usize, y_pos: usize) -> Option<u32> {
+        if x_pos >= self.width || y_pos >= self.height {
+            return None;
+        }
+
+        self.pixels.get(y_pos * self.width + x_pos).copied()
     }
 
     /// Set a pixel inside the grid of a specific chunk.

@@ -3,7 +3,7 @@ use shared::config::RateLimitConfig;
 
 use crate::{
     route_prelude::ApiError,
-    state::{AppState, PixelSenders, RateLimitCache},
+    state::{AppState, CanvasCache, PixelSenders, RateLimitCache},
 };
 
 /// Extractor for getting the PixelSender state.
@@ -29,6 +29,17 @@ impl FromRequestParts<AppState> for RateLimitCache {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         Ok(state.rate_limits.clone())
+    }
+}
+
+impl FromRequestParts<AppState> for CanvasCache {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        _parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(state.canvas_cache.clone())
     }
 }
 

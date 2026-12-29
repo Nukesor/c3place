@@ -169,6 +169,7 @@ pub async fn init_workers(
             floor,
             app_state.db.clone(),
             receiver,
+            app_state.canvas_cache.clone(),
             app_state.pixel_senders.update_senders[floor].clone(),
             app_state.rendered_images.clone(),
         );

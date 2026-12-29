@@ -21,7 +21,7 @@ use shared::{
 use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
-use crate::routes::RateLimitEntry;
+use crate::{image::Canvas, routes::RateLimitEntry};
 
 /// The rate limit cache for pixel setting.
 ///
@@ -30,6 +30,9 @@ pub type RateLimitCache = Cache<Uuid, RateLimitEntry>;
 
 /// Registered identity cache for fast route lookup.
 pub type IdentityCache = Cache<Uuid, models::identity::Model>;
+
+/// Latest pixel state from the renderer
+pub type CanvasCache = Arc<[ArcSwap<Canvas>]>;
 
 /// Shared application state stored on the Axum router.
 #[derive(Clone, Debug)]
@@ -47,6 +50,10 @@ pub struct AppState {
     /// This is updated by the render worker.
     pub rendered_images: RenderedImages,
 
+    /// Pixel cache that's set by every floor renderer.
+    /// Used to prevent duplicate pixel setting.
+    pub canvas_cache: CanvasCache,
+
     /// The per identity rate limit cache for pixel setting.
     pub rate_limits: RateLimitCache,
 
@@ -63,12 +70,25 @@ impl AppState {
         pixel_senders: PixelSenders,
         rendered_images: RenderedImages,
     ) -> Self {
+        let mut canvas_cache = Vec::new();
+
+        for _ in 0..config.canvas.floor_count {
+            canvas_cache.push(ArcSwap::new(Arc::new(Canvas::new(
+                config.canvas.tile_size,
+                config.canvas.tiles_amount_x,
+                config.canvas.tiles_amount_y,
+                config.canvas.quality,
+                config.canvas.method,
+            ))));
+        }
+
         AppState {
             db,
             config: config.server.clone(),
             rate_limit_config: config.rate_limit.clone(),
             verifier,
             pixel_senders,
+            canvas_cache: canvas_cache.into(),
             rendered_images,
             rate_limits: Cache::builder()
                 // Drop the entry after X minutes of last write

@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::{
     api::ErrorResponse,
-    state::{PixelSenders, RateLimitCache},
+    state::{CanvasCache, PixelSenders, RateLimitCache},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +106,8 @@ struct WebSocketContext {
     identity_number_id: i32,
     /// The rate limit cache that is shared between all websocket connections.
     rate_limits: RateLimitCache,
+    /// The canvas cache to prevent double setting pixels
+    canvas_cache: CanvasCache,
 }
 
 async fn send_error(
@@ -179,6 +181,7 @@ pub async fn pixel_setting_ws_handler(
     pixel_sender: PixelSenders,
     config: RateLimitConfig,
     rate_limits: RateLimitCache,
+    canvas_cache: CanvasCache,
     user_agent: Option<TypedHeader<headers::UserAgent>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
 ) -> impl IntoResponse {
@@ -200,6 +203,7 @@ pub async fn pixel_setting_ws_handler(
             config,
             pixel_sender,
             rate_limits,
+            canvas_cache,
         })
     })
 }
@@ -318,6 +322,7 @@ async fn process_request(
             let number_id = ctx.identity_number_id;
             let request_limit = &ctx.config.requests_per_interval;
             let request_timeout = &ctx.config.timeout_seconds;
+            let canvas_cache = &ctx.canvas_cache;
             async move {
                 let mut limit = entry.map(|entry| entry.into_value()).unwrap_or_default();
                 if limit.get_contingent(config) == 0 {
@@ -330,6 +335,14 @@ async fn process_request(
                         *too_many_requests = Some(limit.contingent_timer - Instant::now());
                     }
                     return Op::Put(limit);
+                }
+
+                let current = canvas_cache
+                    .get(floor as usize)
+                    .and_then(|canvas| canvas.load().get_pixel(x as usize, y as usize));
+                if current == Some(color.to_color()) {
+                    *pixel_was_set = true;
+                    return Op::Nop;
                 }
 
                 // Only pixels that have actually been set count towards the contingent.

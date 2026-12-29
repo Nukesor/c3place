@@ -1,4 +1,4 @@
-use std::{fs::create_dir_all, time::Duration};
+use std::{fs::create_dir_all, sync::Arc, time::Duration};
 
 use api_types::{Palette, Pixel};
 use axum::body::Bytes;
@@ -10,7 +10,10 @@ use tokio::{
     time::{Instant, sleep, sleep_until, timeout_at},
 };
 
-use crate::{image::Canvas, state::RenderedImages};
+use crate::{
+    image::Canvas,
+    state::{CanvasCache, RenderedImages},
+};
 
 /// A render worker that sets pixels on the canvas, and renders the canvas every few minutes.
 pub struct Renderer {
@@ -26,6 +29,8 @@ pub struct Renderer {
     last_pixel_id: Option<i32>,
     /// The canvas to draw on and render from
     pub canvas: Canvas,
+    /// The canvas cache
+    pub canvas_cache: CanvasCache,
     /// When the canvas was last rendered
     last_render: Instant,
     /// The mpsc receiver for pixels that were set by users.
@@ -42,6 +47,7 @@ impl Renderer {
         floor: usize,
         db: DatabaseConnection,
         rx: Receiver<(i32, Pixel)>,
+        canvas_cache: CanvasCache,
         update_sender: broadcast::Sender<Pixel>,
         rendered_images: RenderedImages,
     ) -> Self {
@@ -59,6 +65,7 @@ impl Renderer {
                 canvas.quality,
                 canvas.method,
             ),
+            canvas_cache,
             last_render: Instant::now() - Duration::from_hours(1),
             receiver: rx,
             update_sender,
@@ -127,6 +134,8 @@ impl Renderer {
             for pixel in set_pixels {
                 let _ = self.update_sender.send(pixel);
             }
+
+            self.canvas_cache[self.floor].store(Arc::new(self.canvas.clone()));
 
             // Render the canvas every few seconds and update writer
             if self.last_render.elapsed() >= redraw_interval {
