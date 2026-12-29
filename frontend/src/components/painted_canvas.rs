@@ -238,8 +238,11 @@ fn onpointerup(
             let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
             pointer.painting.set(PaintState::NotPainting {
                 selected_coordinates: Some(canvas_point),
-            })
+            });
         }
+        (true, PaintState::KioskMode) => pointer.painting.set(PaintState::NotPainting {
+            selected_coordinates: None,
+        }),
         _ => (),
     }
 }

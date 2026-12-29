@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::state::auth_state::AuthState;
+use crate::state::{auth_state::AuthState, pointer_state::PointerState};
 
 /// Screen showing info about the app
 #[component]
@@ -8,12 +8,20 @@ pub fn About(onclose: EventHandler) -> Element {
     let repo_url = "https://github.com/Nukesor/c3place";
     let api_docs_url = "https://c3place.de/swagger-ui/#/";
 
+    let mut pointer_state = use_context::<PointerState>();
+
     rsx! {
         div { class: "panel max-w-lg overflow-auto",
             div { class: "flex gap-2 items-center justify-between",
 
                 h2 { class: "m-0", "Welcome to c3place!" }
 
+                button {
+                    onclick: move |_| {
+                        pointer_state.enable_kiosk_mode();
+                    },
+                    "Kiosk mode"
+                }
                 button { onclick: move |_| onclose(()), "Close" }
             }
 
