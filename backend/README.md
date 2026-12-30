@@ -75,12 +75,17 @@ cargo run --bin c3place -- \
     --floor 0
 ```
 
-Rendering to lossless AV1 compression:
+### Rendering to lossless AV1 compression:
+
+The `-i ../../floor_0.png` and the following `-filter_complex` line overlay the floor plan onto the video.
+Remove those for a canvas-only video
 
 ```sh
 ffmpeg \
     -framerate 60 \
     -pattern_type glob -i "*.webp" \
+    -i ../../floor_0.png \
+    -filter_complex "[1:v]format=rgba,colorchannelmixer=aa=0.4[floor];[0:v][floor]overlay=0:0:format=gbrp" \
     -c:v libaom-av1 \
     -crf 0 \
     -pix_fmt gbrp \
@@ -90,11 +95,16 @@ ffmpeg \
     ../floor_0.webm
 ```
 
-Rendering to lossless VP9 compression:
+### Rendering to lossless VP9 compression:
+
+The `-i ../../floor_0.png` and the following `-filter_complex` line overlay the floor plan onto the video.
+Remove those for a canvas-only video
 
 ```sh
 ffmpeg \
     -framerate 60 \
+    -i ../../floor_0.png \
+    -filter_complex "[1:v]format=rgba,colorchannelmixer=aa=0.4[floor];[0:v][floor]overlay=0:0:format=gbrp" \
     -pattern_type glob \
     -i "*.webp" \
     -c:v libvpx-vp9 \
