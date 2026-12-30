@@ -24,6 +24,8 @@ impl DbClient {
         floor: i16,
     ) -> Result<Vec<pixel::Model>, DbErr> {
         pixel::Entity::find()
+            .inner_join(identity::Entity)
+            .filter(identity::Column::Banned.eq(false))
             .filter(pixel::Entity::COLUMN.id.gt(after_id))
             .filter(pixel::Entity::COLUMN.floor.eq(floor))
             .order_by_id_asc()
@@ -41,6 +43,8 @@ impl DbClient {
         before: DateTime<Utc>,
     ) -> Result<Vec<pixel::Model>, DbErr> {
         pixel::Entity::find()
+            .inner_join(identity::Entity)
+            .filter(identity::Column::Banned.eq(false))
             .filter(pixel::Entity::COLUMN.floor.eq(floor))
             .filter(pixel::Entity::COLUMN.created_at.gte(after))
             .filter(pixel::Entity::COLUMN.created_at.lt(before))
@@ -58,6 +62,8 @@ impl DbClient {
         before: DateTime<Utc>,
     ) -> Result<Vec<pixel::Model>, DbErr> {
         pixel::Entity::find()
+            .inner_join(identity::Entity)
+            .filter(identity::Column::Banned.eq(false))
             .filter(pixel::Entity::COLUMN.floor.eq(floor))
             .filter(pixel::Entity::COLUMN.created_at.lt(before))
             .order_by_id_asc()

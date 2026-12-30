@@ -16,6 +16,8 @@ pub struct Model {
     pub color: i16,
     pub created_at: DateTime<Utc>,
     pub identity_id: i32,
+    #[sea_orm(belongs_to, from = "identity_id", to = "number_id")]
+    pub identity: HasOne<super::identity::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}
