@@ -116,6 +116,9 @@ pub enum SetPixelResponse {
     ///
     /// The value specifies when the next pixel can be sent in milli-seconds.
     TooManyRequests(u64),
+    /// The event has ended :).
+    /// Thx for being a part of it!
+    EventEnded,
     /// Something went wrong, like a deserialization error.
     ///
     /// Usually, upon sending this, the server closes the socket.

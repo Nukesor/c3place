@@ -20,6 +20,7 @@ arc-swap = "1.9.5"
 axum = { version = "0.8", features = ["http2", "multipart", "ws"] }
 axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
 c3place_db.workspace = true
+chrono.workspace = true
 clap.workspace = true
 color-eyre.workspace = true
 futures = "0.3"

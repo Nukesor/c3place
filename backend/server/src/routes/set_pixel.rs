@@ -11,6 +11,7 @@ use axum::{
 };
 use axum_extra::{TypedHeader, headers};
 use c3place_db::models;
+use chrono::{FixedOffset, TimeZone, Utc};
 use moka::ops::compute::{CompResult, Op};
 use shared::{config::RateLimitConfig, log_prelude::*};
 use tokio::time::Instant;
@@ -238,6 +239,21 @@ async fn handle_pixel_setting(mut ctx: WebSocketContext) {
             println!("client {addr} abruptly disconnected");
             return;
         };
+
+        // The event ends at 6pm German time.
+        // TODO: Make this globally configurable and add it to multiple places.
+        let event_end = FixedOffset::east_opt(3600)
+            .and_then(|cet| cet.with_ymd_and_hms(2026, 12, 30, 18, 0, 0).single())
+            .expect("The event end is a valid date");
+        if Utc::now() >= event_end {
+            if send_response(&mut ctx, SetPixelResponse::EventEnded)
+                .await
+                .is_break()
+            {
+                return;
+            }
+            continue;
+        }
 
         // Stop the loop, if the client requested a close.
         if process_message(message, &mut ctx).await.is_break() {

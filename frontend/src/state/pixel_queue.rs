@@ -150,6 +150,10 @@ async fn set_pixel(
         } => {
             anyhow::bail!("Error setting pixel: {message}\n\nSource: {source_error}");
         }
+        SetPixelResponse::EventEnded => {
+            // TODO: Stop any retry logic and show a message to the user.
+            anyhow::bail!("Event has ended :)");
+        }
     }
 
     if *state.contingent.peek() == 0 && pointer_state.is_painting() {
