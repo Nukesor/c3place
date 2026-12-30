@@ -1,6 +1,6 @@
 use std::{fs::create_dir_all, sync::Arc, time::Duration};
 
-use api_types::{Palette, Pixel};
+use api_types::Pixel;
 use axum::body::Bytes;
 use c3place_db::{ActiveValue::Set, DatabaseConnection, DbClient, models::pixel};
 use shared::{Config, config::CanvasConfig, eyre_prelude::*, log_prelude::*};
@@ -202,18 +202,7 @@ impl Renderer {
 
         // Replay all pixels that aren't part of the image yet.
         for pixel in &pixels {
-            let color = u8::try_from(pixel.color)
-                .ok()
-                .and_then(|color| Palette::try_from(color).ok());
-            let Some(color) = color else {
-                error!("Skipping pixel with unknown color: {pixel:?}");
-                continue;
-            };
-
-            if let Err(error) =
-                self.canvas
-                    .set_pixel(pixel.x as usize, pixel.y as usize, color.to_color())
-            {
+            if let Err(error) = self.canvas.set_pixel_from_model(pixel) {
                 error!("Got error while replaying pixel {pixel:?}:\n{error}");
             }
         }

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use chrono::{DateTime, Utc};
 use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -80,4 +81,26 @@ pub enum Commands {
     Migrate {},
     /// Drop the database and create the database.
     ResetDb {},
+
+    /// Render images of the pixel history for a given timeframes.
+    ///
+    /// Example command:
+    /// c3place render-history -s 2026-12-27T13:00:00Z -e 2026-12-30T17:00:00Z -o ./output
+    RenderHistory {
+        /// The floor to render
+        #[arg(short, long, default_value = "0")]
+        floor: i16,
+        /// The start date from when to begin the history.
+        #[arg(short, long)]
+        start: DateTime<Utc>,
+        /// The end date from when to stop.
+        #[arg(short, long)]
+        end: DateTime<Utc>,
+        /// The directory to write the images to.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// How many seconds a frame should encompass
+        #[arg(long, default_value = "2")]
+        secs_per_frame: usize,
+    },
 }

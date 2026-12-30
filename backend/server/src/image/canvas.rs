@@ -1,6 +1,8 @@
 use core::slice;
 use std::{ffi::c_void, mem::MaybeUninit};
 
+use api_types::Palette;
+use c3place_db::models::pixel;
 use image::ImageFormat;
 use libwebp_sys::{
     WebPConfig,
@@ -86,6 +88,18 @@ impl Canvas {
         self.pixels[y_pos * self.width + x_pos] = pixel | 0xFF00_0000;
 
         Ok(())
+    }
+
+    /// Set a pixel from a database pixel model.
+    pub fn set_pixel_from_model(&mut self, pixel: &pixel::Model) -> Result<()> {
+        let color = u8::try_from(pixel.color)
+            .ok()
+            .and_then(|color| Palette::try_from(color).ok());
+        let Some(color) = color else {
+            bail!("Skipping pixel with unknown color: {pixel:?}");
+        };
+
+        self.set_pixel(pixel.x as usize, pixel.y as usize, color.to_color())
     }
 
     pub fn get_pixel(&self, x_pos: usize, y_pos: usize) -> Option<u32> {

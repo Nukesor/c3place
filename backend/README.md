@@ -60,3 +60,46 @@ Open firefox in kiosk mode to disable tab switching etc, using a dedicated profi
 mkdir $profile_dir
 firefox --profile $profile_dir --kiosk https://c3place.de
 ```
+
+## Rendering
+
+Creating the images:
+
+```sh
+cargo run --bin c3place -- \
+    render-history \
+    --start 2026-12-27T13:00:00Z \
+    --end 2026-12-30T17:00:00Z \
+    --secs-per-frame 6 \
+    --output /path/to/timelapse \
+    --floor 0
+```
+
+Rendering to lossless AV1 compression:
+
+```sh
+ffmpeg \
+    -framerate 60 \
+    -pattern_type glob -i "*.webp" \
+    -c:v libaom-av1 \
+    -crf 0 \
+    -pix_fmt gbrp \
+    -enable-palette 1 \
+    -cpu-used 8 \
+    -row-mt 1 \
+    ../floor_0.webm
+```
+
+Rendering to lossless VP9 compression:
+
+```sh
+ffmpeg \
+    -framerate 60 \
+    -pattern_type glob \
+    -i "*.webp" \
+    -c:v libvpx-vp9 \
+    -lossless 1 \
+    -pix_fmt gbrp \
+    -row-mt 1 \
+    ../floor0.webm
+```

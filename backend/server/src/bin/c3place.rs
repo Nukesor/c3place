@@ -1,5 +1,6 @@
 use c3place::{
     cli::{Cli, Commands},
+    image::history::render_history,
     openapi::generate_openapi_schema,
     serve,
 };
@@ -89,5 +90,12 @@ async fn main() -> Result<()> {
 
             Ok(())
         }
+        Commands::RenderHistory {
+            floor,
+            start,
+            end,
+            output,
+            secs_per_frame,
+        } => render_history(&config, floor, start, end, output, secs_per_frame).await,
     }
 }

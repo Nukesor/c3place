@@ -1,4 +1,4 @@
-use chrono::{TimeDelta, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::{
     models::{identity, pixel},
@@ -26,6 +26,40 @@ impl DbClient {
         pixel::Entity::find()
             .filter(pixel::Entity::COLUMN.id.gt(after_id))
             .filter(pixel::Entity::COLUMN.floor.eq(floor))
+            .order_by_id_asc()
+            .all(&self.tx)
+            .await
+    }
+
+    /// Get the bulk of all pixel updates in an interval for a given floor.
+    ///
+    /// `after` is inclusive (>=), `before` is exclusive (<).
+    pub async fn pixels_for_floor_interval(
+        &self,
+        floor: i16,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<Vec<pixel::Model>, DbErr> {
+        pixel::Entity::find()
+            .filter(pixel::Entity::COLUMN.floor.eq(floor))
+            .filter(pixel::Entity::COLUMN.created_at.gte(after))
+            .filter(pixel::Entity::COLUMN.created_at.lt(before))
+            .order_by_id_asc()
+            .all(&self.tx)
+            .await
+    }
+
+    /// Get the bulk of all pixel updates until a certain point in time for a given floor.
+    ///
+    /// `before` is exclusive (<).
+    pub async fn pixels_for_floor_until(
+        &self,
+        floor: i16,
+        before: DateTime<Utc>,
+    ) -> Result<Vec<pixel::Model>, DbErr> {
+        pixel::Entity::find()
+            .filter(pixel::Entity::COLUMN.floor.eq(floor))
+            .filter(pixel::Entity::COLUMN.created_at.lt(before))
             .order_by_id_asc()
             .all(&self.tx)
             .await
