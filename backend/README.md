@@ -75,7 +75,7 @@ cargo run --bin c3place -- \
     --floor 0
 ```
 
-### Rendering to lossless AV1 compression:
+### Rendering to lossless AV1 compression
 
 The `-i ../../floor_0.png` and the following `-filter_complex` line overlay the floor plan onto the video.
 Remove those for a canvas-only video.
@@ -84,11 +84,15 @@ Execute the following in the output directory.
 
 ```sh
 floor="floor_0"
-cd $floor
+overlay_image="../../${floor}.png"
+cd $floor || exit
+
+echo "Render av1 with overlay"
 ffmpeg \
     -framerate 60 \
-    -pattern_type glob -i "*.webp" \
-    -i "../../$floor.png" \
+    -pattern_type glob \
+    -i "*.webp" \
+    -i "$overlay_image" \
     -filter_complex "[1:v]format=rgba,colorchannelmixer=aa=0.4[floor];[0:v][floor]overlay=0:0:format=gbrp" \
     -c:v libaom-av1 \
     -crf 0 \
@@ -97,26 +101,97 @@ ffmpeg \
     -enable-palette 1 \
     -cpu-used 8 \
     -row-mt 1 \
-    "../$floor.webm"
+    "../${floor}_av1_overlay.webm"
+
+echo "Render av1 without overlay"
+ffmpeg \
+    -framerate 60 \
+    -pattern_type glob \
+    -i "*.webp" \
+    -c:v libaom-av1 \
+    -crf 0 \
+    -g 600 \
+    -pix_fmt gbrp \
+    -enable-palette 1 \
+    -cpu-used 8 \
+    -row-mt 1 \
+    "../${floor}_av1.webm"
 ```
 
-### Rendering to lossless VP9 compression:
+### Rendering to lossless VP9 compression
 
 The `-i ../../floor_0.png` and the following `-filter_complex` line overlay the floor plan onto the video.
 Remove those for a canvas-only video
 
 ```sh
 floor="floor_0"
-cd $floor
+overlay_image="../../${floor}.png"
+cd $floor || exit
+
+echo "Render vp9 without overlay"
 ffmpeg \
     -framerate 60 \
-    -i "../../$floor.png" \
+    -pattern_type glob \
+    -i "*.webp" \
+    -i "$overlay_image" \
     -filter_complex "[1:v]format=rgba,colorchannelmixer=aa=0.4[floor];[0:v][floor]overlay=0:0:format=gbrp" \
+    -c:v libvpx-vp9 \
+    -lossless 1 \
+    -pix_fmt gbrp \
+    -row-mt 1 \
+    "../${floor}_vp9_overlay.webm"
+
+echo "Render vp9 with overlay"
+ffmpeg \
+    -framerate 60 \
     -pattern_type glob \
     -i "*.webp" \
     -c:v libvpx-vp9 \
     -lossless 1 \
     -pix_fmt gbrp \
     -row-mt 1 \
-    "../$floor.webm"
+    "../${floor}_vp9.webm"
+```
+
+### Rendering to semi-lossless VP9
+
+Similar to the VP9 encode above, but browsers apparently reject certain color profiles, which is why we have to slim down the color ranges. Stays pixel perfect though, so it should do the job.
+
+```sh
+floor="floor_0"
+overlay_image="../../${floor}.png"
+cd $floor || exit 1
+
+echo "Render vp9 mobile with overlay"
+ffmpeg \
+    -framerate 60 \
+    -pattern_type glob \
+    -i "*.webp" \
+    -i "$overlay_image" \
+    -filter_complex "[1:v]format=rgba,colorchannelmixer=aa=0.4[floor];[0:v][floor]overlay=0:0:format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=bilinear+accurate_rnd,format=yuv420p" \
+    -c:v libvpx-vp9 \
+    -lossless 1 \
+    -g 600 \
+    -colorspace bt709 \
+    -color_primaries bt709 \
+    -color_trc iec61966-2-1 \
+    -color_range tv \
+    -row-mt 1 \
+    "../${floor}_vp9_mobile_overlay.webm"
+
+echo "Render vp9 mobile without overlay"
+ffmpeg \
+    -framerate 60 \
+    -pattern_type glob \
+    -i "*.webp" \
+    -vf "scale=out_color_matrix=bt709:out_range=tv:flags=bilinear+accurate_rnd,format=yuv420p" \
+    -c:v libvpx-vp9 \
+    -lossless 1 \
+    -g 600 \
+    -colorspace bt709 \
+    -color_primaries bt709 \
+    -color_trc iec61966-2-1 \
+    -color_range tv \
+    -row-mt 1 \
+    "../${floor}_vp9_mobile.webm"
 ```
