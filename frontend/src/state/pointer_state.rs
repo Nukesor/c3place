@@ -26,6 +26,10 @@ impl PointerState {
         matches!(&*self.painting.read(), PaintState::Painting { .. },)
     }
 
+    pub fn is_kiosk_mode(&self) -> bool {
+        matches!(&*self.painting.read(), PaintState::KioskMode)
+    }
+
     pub fn start_painting(&mut self, pixel_queue: &PixelQueue, color: Palette) {
         if !pixel_queue.can_paint() {
             return;
@@ -35,6 +39,10 @@ impl PointerState {
             hover_position: None,
             color,
         })
+    }
+
+    pub fn enable_kiosk_mode(&mut self) {
+        self.painting.set(PaintState::KioskMode)
     }
 
     pub fn is_painting_color(&self, val: Palette) -> bool {
@@ -71,6 +79,7 @@ pub enum PaintState {
         hover_position: Option<ClientPoint>,
         color: Palette,
     },
+    KioskMode,
 }
 
 /// The pointers that are currently pressed on the canvas.

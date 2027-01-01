@@ -15,9 +15,9 @@ use crate::{
         dom_canvas::{DOMCanvas, bytes_to_webp_image, use_dom_canvas},
     },
     state::{
+        controls::ControlState,
         pixel_queue::{PixelQueue, use_pixel_queue},
         pointer_state::{PaintState, PointerState},
-        show_floor_plan::ShowFloorPlan,
     },
 };
 
@@ -31,7 +31,7 @@ pub fn PaintedCanvas() -> Element {
     // Used to track how the user is currently interacting with the canvas
     let mut pointer = use_context::<PointerState>();
 
-    let show_floor_plan = use_context::<ShowFloorPlan>();
+    let control_state = use_context::<ControlState>();
 
     // Connects to the updater websocket, pulls the initial image via that websocket and apply the
     // following pixel updates to the canvas.
@@ -127,7 +127,7 @@ pub fn PaintedCanvas() -> Element {
                         }
                     },
                 }
-                if show_floor_plan.0() {
+                if *control_state.show_floor_plan.read() {
                     // TODO: Parameterize the floor plan url
                     img { class: "floor-plan", src: "/floor_0.png", alt: "" }
                 }
@@ -238,8 +238,11 @@ fn onpointerup(
             let canvas_point = canvas.client_point_to_canvas_point(e.client_coordinates());
             pointer.painting.set(PaintState::NotPainting {
                 selected_coordinates: Some(canvas_point),
-            })
+            });
         }
+        (true, PaintState::KioskMode) => pointer.painting.set(PaintState::NotPainting {
+            selected_coordinates: None,
+        }),
         _ => (),
     }
 }

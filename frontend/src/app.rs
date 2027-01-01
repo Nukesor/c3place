@@ -5,9 +5,7 @@ use crate::{
     logic::api_client::get_authed_api_client,
     pages::{home::Home, login::Login, register::Register},
     state::{
-        auth_state::AuthState,
-        pixel_queue::use_pixel_queue_provider,
-        pointer_state::PointerState,
+        auth_state::AuthState, pixel_queue::use_pixel_queue_provider, pointer_state::PointerState,
     },
 };
 
