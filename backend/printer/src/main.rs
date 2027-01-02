@@ -1,13 +1,16 @@
 use std::{
-    io::BufRead,
-    sync::mpsc,
+    io::{self, BufRead},
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, Sender},
     thread::{self, sleep},
     time::Duration,
 };
 
 use clap::Parser;
+use evdev::{Device, EventType, InputEvent, KeyCode};
 use shared::{
     Config,
+    config::Printer,
     eyre_prelude::*,
     identity::{create_identity, read_signing_key, signature_to_base64},
     log_prelude::*,
@@ -20,39 +23,72 @@ mod escpos;
 mod star_driver;
 
 #[derive(Parser)]
-#[command(name = "test-db")]
-#[command(about = "Manage test databases")]
+#[command(name = "printer")]
 struct Cli {
-    // Print X items
     #[arg(short, long)]
     amount: Option<usize>,
 
-    // Don't use the printer
     #[arg(short, long, default_value = "false")]
     no_print: bool,
+
+    /// Print when the foot pedal input device emits a key press instead of reading newlines from
+    /// stdin. Find the device with `evtest` or `ls /dev/input/by-id/`. Without root, grant access
+    /// with a udev rule using `TAG+="uaccess"` or by adding your user to the `input` group.
+    #[arg(long, env = "C3PLACE_PEDAL_DEVICE", value_name = "DEVICE")]
+    pedal: Option<PathBuf>,
+
+    /// Key code that triggers a print when using --pedal.
+    #[arg(long, default_value = "KEY_ENTER")]
+    pedal_key: KeyCode,
 }
 
-pub fn main() -> Result<()> {
-    install_tracing("RUST_LOG")?;
-    let cli = Cli::parse();
+fn is_pedal_press(event: &InputEvent, key: KeyCode) -> bool {
+    event.event_type() == EventType::KEY && KeyCode::new(event.code()) == key && event.value() == 1
+}
 
-    // Read the config from the default path.
-    let config = Config::new(None)?;
+fn forward_pedal_events(device: &mut Device, key: KeyCode, sender: &Sender<()>) -> io::Result<()> {
+    loop {
+        for event in device.fetch_events()? {
+            if !is_pedal_press(&event, key) {
+                continue;
+            }
+            if sender.send(()).is_err() {
+                return Ok(());
+            }
+        }
+    }
+}
 
-    // Read the signing key for creating new signed identities.
-    let Some(signing_key_path) = config.signing_key else {
-        bail!("Got no path for the signing key");
-    };
-    let signer = read_signing_key(&signing_key_path)?;
+fn spawn_pedal_reader(path: &Path, key: KeyCode) -> Result<Receiver<()>> {
+    let mut device = Device::open(path)
+        .wrap_err_with(|| format!("Failed to open input device {}", path.display()))?;
+    device
+        .grab()
+        .wrap_err_with(|| format!("Failed to grab input device {}", path.display()))?;
+    info!(
+        "Grabbed pedal input device {} ({})",
+        path.display(),
+        device.name().unwrap_or("unknown")
+    );
 
-    // Read then newlines in a separate thread and send one event per newline.
-    // That way, we can detect newlines that arrive during a print and ignore them.
-    let (sender, receiver) = mpsc::channel::<()>();
+    let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
-            if let Err(err) = &line {
+        if let Err(err) = forward_pedal_events(&mut device, key, &sender) {
+            error!("Failed to read pedal events: {err}");
+        }
+        if let Err(err) = device.ungrab() {
+            warn!("Failed to ungrab pedal input device: {err}");
+        }
+    });
+    Ok(receiver)
+}
+
+fn spawn_stdin_reader() -> Receiver<()> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        for line in io::stdin().lock().lines() {
+            if let Err(err) = line {
                 error!("Failed to read line from stdin: {err}");
-                // If we break, the reader disappears, which then panics the main loop.
                 break;
             }
             if sender.send(()).is_err() {
@@ -60,22 +96,64 @@ pub fn main() -> Result<()> {
             }
         }
     });
+    receiver
+}
+
+fn wait_for_trigger(receiver: &Receiver<()>, trigger_source: &str) -> bool {
+    info!("Waiting for next {trigger_source}");
+    receiver.recv().is_ok()
+}
+
+fn print_bon(config: &shared::config::PrinterConfig, url: &str) -> Result<()> {
+    match config.printer {
+        Printer::TSP100II => {
+            let printer = TSP100II::new(config.clone());
+            printer.print_bon(url)?;
+        }
+        Printer::TMT20III => {
+            escpos::print_bon(config, url)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn main() -> Result<()> {
+    install_tracing("RUST_LOG")?;
+    let Cli {
+        amount,
+        no_print,
+        pedal,
+        pedal_key,
+    } = Cli::parse();
+
+    let config = Config::new(None)?;
+
+    let Some(signing_key_path) = config.signing_key else {
+        bail!("Got no path for the signing key");
+    };
+    let signer = read_signing_key(&signing_key_path)?;
+
+    let triggered_by_pedal = pedal.is_some();
+    let receiver = match pedal {
+        Some(path) => spawn_pedal_reader(&path, pedal_key)?,
+        None => spawn_stdin_reader(),
+    };
+
+    let should_wait = amount.is_none() || triggered_by_pedal;
+    let trigger_source = if triggered_by_pedal {
+        "pedal press"
+    } else {
+        "newline"
+    };
 
     let mut counter = 0;
-    loop {
-        if let Some(amount) = cli.amount {
-            if counter >= amount {
-                return Ok(());
-            }
-            info!("Printing QR Code Nr. {counter}");
-        } else {
-            // Wait until we get a newline.
-            info!("Waiting for next newline");
-            if receiver.recv().is_err() {
-                info!("Stdin has been closed, shutting down");
-                return Ok(());
-            }
+    while amount.is_none_or(|amount| counter < amount) {
+        if should_wait && !wait_for_trigger(&receiver, trigger_source) {
+            info!("Input has been closed, shutting down");
+            return Ok(());
         }
+
+        info!("Printing QR Code Nr. {counter}");
 
         let (id, signature) = create_identity(&signer)?;
         let base_64_sig = signature_to_base64(&signature);
@@ -87,24 +165,18 @@ pub fn main() -> Result<()> {
 
         info!("Creating new identity QR code with URL: {url}");
 
-        if !cli.no_print {
-            match config.printer.printer {
-                shared::config::Printer::TSP100II => {
-                    let printer = TSP100II::new(config.printer.clone());
-                    printer.print_bon(&url).wrap_err("Failed printing")?;
-                }
-                shared::config::Printer::TMT20III => {
-                    escpos::print_bon(&config.printer, &url).wrap_err("Failed printing")?
-                }
-            }
+        if !no_print {
+            print_bon(&config.printer, &url).wrap_err("Failed printing")?;
+        } else {
+            println!("{url}");
         }
 
-        // Wait a few secs for the printer to do its job.
         sleep(Duration::from_secs(config.printer.timeout));
 
-        // Discard all newlines that arrived while printing.
         receiver.try_iter().count();
 
         counter += 1;
     }
+
+    Ok(())
 }

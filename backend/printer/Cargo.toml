@@ -11,6 +11,7 @@ rust-version.workspace = true
 ab_glyph = "0.2"
 clap.workspace = true
 escpos = "0.20"
+evdev = "0.13.2"
 qrcode = "0.15"
 shared.workspace = true
 
